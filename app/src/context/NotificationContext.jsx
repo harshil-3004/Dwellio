@@ -5,14 +5,73 @@ import api, { API_BASE } from '../utils/api';
 
 const NotificationContext = createContext(null);
 
+const SIMULATED_PRESETS = {
+  expense_groceries: {
+    actorName: 'Aarav',
+    type: 'expense',
+    title: '💰 Aarav added an expense',
+    message: 'Supermarket Groceries · ₹1,650 (Your share: ₹412.50)',
+    actionUrl: '/expenses',
+  },
+  expense_wifi: {
+    actorName: 'Riya',
+    type: 'expense',
+    title: '💰 Riya added an expense',
+    message: 'Fiber WiFi Bill · ₹999 (Your share: ₹249.75)',
+    actionUrl: '/expenses',
+  },
+  chore_assign: {
+    actorName: 'Riya',
+    type: 'chore',
+    title: '🧹 Riya assigned you a chore',
+    message: 'Clean kitchen counter · Scheduled for today',
+    actionUrl: '/chores',
+  },
+  chore_complete: {
+    actorName: 'Dev',
+    type: 'chore',
+    title: '🧹 Dev completed a chore',
+    message: '"Take out trash & recycling" · Marked as done',
+    actionUrl: '/chores',
+  },
+  shopping_add: {
+    actorName: 'Aarav',
+    type: 'shopping',
+    title: '🛒 Aarav added an item',
+    message: 'Dishwashing liquid · Added to shared shopping list',
+    actionUrl: '/shopping',
+  },
+  shopping_bought: {
+    actorName: 'Dev',
+    type: 'shopping',
+    title: '🛒 Dev marked "Eggs & Yogurt" as purchased',
+    message: 'Item checked off the shopping list.',
+    actionUrl: '/shopping',
+  },
+  bill_paid: {
+    actorName: 'Aarav',
+    type: 'bill',
+    title: '📄 Aarav marked a bill as paid',
+    message: 'Gas Bill (₹320) has been marked as settled.',
+    actionUrl: '/bills',
+  },
+  announcement: {
+    actorName: 'Riya',
+    type: 'announcement',
+    title: '📢 Riya posted an announcement',
+    message: 'Water maintenance today 2–4 PM. Please store water.',
+    actionUrl: '/people',
+  },
+};
+
 export function NotificationProvider({ children }) {
   const { user, isAuthenticated } = useAuth();
   const [notifications, setNotifications] = useState([]);
   const [isOpen, setIsOpen] = useState(false);
   const [activeToast, setActiveToast] = useState(null);
+  const [socket, setSocket] = useState(null);
   const socketRef = useRef(null);
 
-  // Native Web/OS Notification Permission state
   const [nativePermission, setNativePermission] = useState(() => {
     if (typeof window !== 'undefined' && 'Notification' in window) {
       return Notification.permission;
@@ -20,7 +79,6 @@ export function NotificationProvider({ children }) {
     return 'unsupported';
   });
 
-  // Re-sync permission when user focuses window
   useEffect(() => {
     const syncPermission = () => {
       if (typeof window !== 'undefined' && 'Notification' in window) {
@@ -32,7 +90,6 @@ export function NotificationProvider({ children }) {
     return () => window.removeEventListener('focus', syncPermission);
   }, []);
 
-  // Request native OS notification permission
   const requestNativePermission = useCallback(async () => {
     if (typeof window === 'undefined' || !('Notification' in window)) {
       return 'unsupported';
@@ -62,7 +119,6 @@ export function NotificationProvider({ children }) {
     }
   }, []);
 
-  // Send an actual native system / OS notification
   const sendNativeNotification = useCallback(async ({ title, message, actionUrl = '/', tag = 'dwellio-notif' }) => {
     if (typeof window === 'undefined' || !('Notification' in window)) return false;
     if (Notification.permission !== 'granted') return false;
@@ -84,7 +140,6 @@ export function NotificationProvider({ children }) {
         }
       }
 
-      // Desktop Notification fallback
       const notif = new window.Notification(title, {
         body: message,
         icon: '/icons/icon-192.png',
@@ -108,9 +163,8 @@ export function NotificationProvider({ children }) {
     }
   }, []);
 
-  // ─── Fetch notifications from backend API ────────────
   const fetchNotifications = useCallback(async () => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated || !user?.household) {
       setNotifications([]);
       return;
     }
@@ -120,29 +174,28 @@ export function NotificationProvider({ children }) {
         setNotifications(data);
       }
     } catch (err) {
-      // User may not be in a household yet
       console.warn('[Dwellio] Failed to load notifications:', err.message);
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, user?.household]);
 
   useEffect(() => {
     fetchNotifications();
   }, [fetchNotifications]);
 
-  // ─── Real-time Socket.IO Connection ──────────────────
+  // Real-time Socket.IO Connection (exposed via state so consumers always re-bind listeners)
   useEffect(() => {
     if (!isAuthenticated) {
       if (socketRef.current) {
         socketRef.current.disconnect();
         socketRef.current = null;
       }
+      setSocket(null);
       return;
     }
 
     const token = localStorage.getItem('dwellio_token');
     if (!token) return;
 
-    // Determine Socket Server URL (origin of API_BASE)
     let socketUrl = 'http://localhost:5000';
     try {
       const parsed = new URL(API_BASE);
@@ -151,30 +204,26 @@ export function NotificationProvider({ children }) {
       // fallback
     }
 
-    const socket = io(socketUrl, {
+    const clientSocket = io(socketUrl, {
       auth: { token },
-      query: { token },
       transports: ['websocket', 'polling'],
     });
 
-    socketRef.current = socket;
+    socketRef.current = clientSocket;
+    setSocket(clientSocket);
 
-    socket.on('connect', () => {
+    clientSocket.on('connect', () => {
       console.log('[Socket.IO] Connected to server');
     });
 
-    // Handle incoming real-time notifications
-    socket.on('notification:new', (newNotif) => {
-      console.log('[Socket.IO] New notification received:', newNotif);
+    clientSocket.on('notification:new', (newNotif) => {
       setNotifications((prev) => [newNotif, ...prev.filter((n) => n.id !== newNotif.id)]);
 
-      // Display floating in-app banner
       setActiveToast(newNotif);
       setTimeout(() => {
         setActiveToast((prev) => (prev?.id === newNotif.id ? null : prev));
       }, 4500);
 
-      // Trigger native OS notification
       sendNativeNotification({
         title: newNotif.title,
         message: newNotif.message,
@@ -184,90 +233,113 @@ export function NotificationProvider({ children }) {
     });
 
     return () => {
-      socket.disconnect();
+      clientSocket.disconnect();
       socketRef.current = null;
+      setSocket(null);
     };
   }, [isAuthenticated, sendNativeNotification]);
 
-  // ─── Read / Delete API Actions ───────────────────────
+  const syncHouseholdSocket = useCallback(() => {
+    if (socketRef.current && socketRef.current.connected) {
+      socketRef.current.emit('household:sync');
+    }
+  }, []);
+
+  const isLocalSimulatedId = (id) => String(id).startsWith('notif_');
+
   const markAsRead = useCallback(async (notificationId) => {
     setNotifications((prev) =>
       prev.map((n) => (n.id === notificationId ? { ...n, isRead: true } : n))
     );
+    if (isLocalSimulatedId(notificationId)) return;
     try {
       await api.patch(`/notifications/${notificationId}/read`);
     } catch (err) {
-      console.warn('[Dwellio] Error marking notification read:', err);
+      console.warn('[Dwellio] Error marking notification read:', err.message);
     }
   }, []);
 
   const markAllAsRead = useCallback(async () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    if (!user?.household) return;
     try {
       await api.patch('/notifications/read-all');
     } catch (err) {
-      console.warn('[Dwellio] Error marking all notifications read:', err);
+      console.warn('[Dwellio] Error marking all notifications read:', err.message);
     }
-  }, []);
+  }, [user?.household]);
 
   const deleteNotification = useCallback(async (notificationId) => {
     setNotifications((prev) => prev.filter((n) => n.id !== notificationId));
+    if (isLocalSimulatedId(notificationId)) return;
     try {
       await api.delete(`/notifications/${notificationId}`);
     } catch (err) {
-      console.warn('[Dwellio] Error deleting notification:', err);
+      console.warn('[Dwellio] Error deleting notification:', err.message);
     }
   }, []);
 
   const clearAllNotifications = useCallback(async () => {
     setNotifications([]);
+    if (!user?.household) return;
     try {
       await api.delete('/notifications/clear-all');
     } catch (err) {
-      console.warn('[Dwellio] Error clearing notifications:', err);
+      console.warn('[Dwellio] Error clearing notifications:', err.message);
     }
-  }, []);
+  }, [user?.household]);
 
-  // In-app test trigger (simulates an incoming notification)
-  const notifyHousehold = useCallback(({
-    actorId = 'flatmate',
-    actorName = 'Flatmate',
-    type = 'general',
-    title,
-    message,
-    entityId = Date.now(),
-    entityType = type,
-    actionUrl = '/',
-  }) => {
-    const fakeNotif = {
-      id: `notif_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-      actorId,
-      actorName,
-      type,
+  const notifyHousehold = useCallback(
+    ({
+      actorId = 'flatmate',
+      actorName = 'Flatmate',
+      type = 'general',
       title,
       message,
-      entityId,
-      entityType,
-      isRead: false,
-      createdAt: Date.now(),
-      actionUrl,
-    };
+      entityId = Date.now(),
+      entityType = type,
+      actionUrl = '/',
+    }) => {
+      const fakeNotif = {
+        id: `notif_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        actorId,
+        actorName,
+        type,
+        title,
+        message,
+        entityId,
+        entityType,
+        isRead: false,
+        createdAt: Date.now(),
+        actionUrl,
+      };
 
-    setNotifications((prev) => [fakeNotif, ...prev]);
-    setActiveToast(fakeNotif);
-    setTimeout(() => {
-      setActiveToast((prev) => (prev?.id === fakeNotif.id ? null : prev));
-    }, 4500);
+      setNotifications((prev) => [fakeNotif, ...prev]);
+      setActiveToast(fakeNotif);
+      setTimeout(() => {
+        setActiveToast((prev) => (prev?.id === fakeNotif.id ? null : prev));
+      }, 4500);
 
-    sendNativeNotification({
-      title: fakeNotif.title,
-      message: fakeNotif.message,
-      actionUrl: fakeNotif.actionUrl,
-      tag: fakeNotif.id,
-    });
+      sendNativeNotification({
+        title: fakeNotif.title,
+        message: fakeNotif.message,
+        actionUrl: fakeNotif.actionUrl,
+        tag: fakeNotif.id,
+      });
 
-    return [fakeNotif];
-  }, [sendNativeNotification]);
+      return [fakeNotif];
+    },
+    [sendNativeNotification]
+  );
+
+  const simulateActivity = useCallback(
+    (presetKey) => {
+      const preset = SIMULATED_PRESETS[presetKey];
+      if (!preset) return [];
+      return notifyHousehold(preset);
+    },
+    [notifyHousehold]
+  );
 
   const unreadCount = useMemo(() => {
     return notifications.filter((n) => !n.isRead).length;
@@ -286,13 +358,15 @@ export function NotificationProvider({ children }) {
     deleteNotification,
     clearAllNotifications,
     notifyHousehold,
+    simulateActivity,
     activeToast,
     dismissToast: () => setActiveToast(null),
     nativePermission,
     requestNativePermission,
     sendNativeNotification,
     refetchNotifications: fetchNotifications,
-    socket: socketRef.current,
+    syncHouseholdSocket,
+    socket,
   };
 
   return (

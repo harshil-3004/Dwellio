@@ -35,16 +35,31 @@ export async function fanOutNotification({
   metadata = {},
   emitSocket = null,
 }) {
-  // Get household members
-  const household = await Household.findById(householdId).populate('members', '_id name');
+  // Get household members (including notificationPreferences)
+  const household = await Household.findById(householdId).populate('members', '_id name notificationPreferences');
   if (!household) return [];
 
   const actorIdStr = actorId.toString();
 
-  // Filter recipients: exclude actor, optionally filter to targetRecipientIds
-  let recipients = household.members.filter(
-    (m) => m._id.toString() !== actorIdStr
-  );
+  // Map notification type to preference key
+  const prefKeyMap = {
+    expense: 'expense',
+    settlement: 'expense',
+    bill: 'bill',
+    chore: 'chore',
+    announcement: 'announcement',
+    shopping: 'shopping',
+  };
+  const prefKey = prefKeyMap[type];
+
+  // Filter recipients: exclude actor, respect opt-out preferences, optionally filter to targetRecipientIds
+  let recipients = household.members.filter((m) => {
+    if (m._id.toString() === actorIdStr) return false;
+    if (prefKey && m.notificationPreferences && m.notificationPreferences[prefKey] === false) {
+      return false;
+    }
+    return true;
+  });
 
   if (targetRecipientIds && Array.isArray(targetRecipientIds) && targetRecipientIds.length > 0) {
     const targetSet = new Set(targetRecipientIds.map((id) => id.toString()));

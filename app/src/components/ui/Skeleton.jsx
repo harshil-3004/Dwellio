@@ -1,19 +1,22 @@
-import './Skeleton.css';
-
 export function SkeletonLine({ width = '100%', height = 14 }) {
-  return <div className="skeleton-line" style={{ width, height }} />;
+  return <div className="animate-skeleton rounded-md mb-2" style={{ width, height }} />;
 }
 
 export function SkeletonCircle({ size = 32 }) {
-  return <div className="skeleton-circle" style={{ width: size, height: size }} />;
+  return (
+    <div
+      className="animate-skeleton rounded-full mb-0 shrink-0"
+      style={{ width: size, height: size }}
+    />
+  );
 }
 
 export function SkeletonCard({ lines = 3 }) {
   return (
-    <div className="skeleton-card">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+    <div className="p-4 rounded-[14px] border border-border bg-card mb-2">
+      <div className="flex items-center gap-3 mb-3">
         <SkeletonCircle size={32} />
-        <div style={{ flex: 1 }}>
+        <div className="flex-1">
           <SkeletonLine width="60%" />
         </div>
       </div>

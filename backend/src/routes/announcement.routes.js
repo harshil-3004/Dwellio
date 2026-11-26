@@ -11,7 +11,7 @@ router.get('/', ctrl.getAll);
 
 router.post(
   '/',
-  [body('text').trim().notEmpty().withMessage('Announcement text is required')],
+  [body('text').isString().trim().notEmpty().withMessage('Announcement text is required').isLength({ max: 500 }).withMessage('Announcement too long')],
   validate,
   ctrl.create
 );

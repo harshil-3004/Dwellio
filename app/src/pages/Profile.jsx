@@ -1,39 +1,175 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { User, Home, Bell, Sun, Moon, Shield, Info, ChevronRight, LogOut } from 'lucide-react';
+import { User, Home, Bell, Sun, Moon, Shield, Info, ChevronRight, LogOut, Download } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useHousehold } from '../context/HouseholdContext';
 import { useToast } from '../context/ToastContext';
 import { usePWA } from '../context/PWAContext';
 import { useNotification } from '../context/NotificationContext';
 import Avatar from '../components/ui/Avatar';
+import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import TestNotificationModal from '../components/ui/TestNotificationModal';
+import { ui } from '../utils/styles';
 
 export default function Profile() {
-  const { user, logout } = useAuth();
-  const { household, members, toggleSmartSettlement } = useHousehold();
+  const { user, logout, updateProfile, changePassword, deleteAccount } = useAuth();
+  const { household, members, expenses, bills, settlements, toggleSmartSettlement } = useHousehold();
   const toast = useToast();
   const navigate = useNavigate();
   const { openNotificationCenter, unreadCount } = useNotification();
-  const [darkMode, setDarkMode] = useState(false);
+  const { isStandalone, isInstallable, promptInstall } = usePWA();
+
+  const [darkMode, setDarkMode] = useState(
+    () =>
+      (typeof document !== 'undefined' && document.documentElement.classList.contains('dark')) ||
+      user?.theme === 'dark'
+  );
   const [showLogout, setShowLogout] = useState(false);
   const [showTestModal, setShowTestModal] = useState(false);
+  const [showEditProfile, setShowEditProfile] = useState(false);
+  const [showChangePassword, setShowChangePassword] = useState(false);
+  const [showPrivacyModal, setShowPrivacyModal] = useState(false);
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+
+  // Form states
+  const [profileName, setProfileName] = useState(user?.name || '');
+  const [currentPwd, setCurrentPwd] = useState('');
+  const [newPwd, setNewPwd] = useState('');
+  const [confirmPwd, setConfirmPwd] = useState('');
+  const [deletePwd, setDeletePwd] = useState('');
+  const [feedbackText, setFeedbackText] = useState('');
+  const [saving, setSaving] = useState(false);
+
   const [toggles, setToggles] = useState({
-    'Expense alerts': true,
-    'Bill reminders': true,
-    'Chore reminders': false,
-    'Announcements': true,
+    expense: user?.notificationPreferences?.expense ?? true,
+    bill: user?.notificationPreferences?.bill ?? true,
+    chore: user?.notificationPreferences?.chore ?? true,
+    announcement: user?.notificationPreferences?.announcement ?? true,
   });
 
-  function handleToggle(label) {
-    setToggles(prev => ({ ...prev, [label]: !prev[label] }));
+  useEffect(() => {
+    if (user) {
+      setProfileName(user.name || '');
+      if (user.theme) {
+        setDarkMode(user.theme === 'dark');
+      }
+      if (user.notificationPreferences) {
+        setToggles({
+          expense: user.notificationPreferences.expense ?? true,
+          bill: user.notificationPreferences.bill ?? true,
+          chore: user.notificationPreferences.chore ?? true,
+          announcement: user.notificationPreferences.announcement ?? true,
+        });
+      }
+    }
+  }, [user]);
+
+  async function handleTogglePref(prefKey) {
+    const nextVal = !toggles[prefKey];
+    const nextToggles = { ...toggles, [prefKey]: nextVal };
+    setToggles(nextToggles);
+    try {
+      await updateProfile({ notificationPreferences: { [prefKey]: nextVal } });
+    } catch (err) {
+      setToggles(toggles);
+      toast.error(err.message || 'Failed to save notification preference');
+    }
   }
 
-  function handleTheme(dark) {
+  async function handleTheme(dark) {
     setDarkMode(dark);
+    const nextTheme = dark ? 'dark' : 'light';
     document.documentElement.classList.toggle('dark', dark);
+    localStorage.setItem('dwellio_theme', nextTheme);
+    try {
+      await updateProfile({ theme: nextTheme });
+    } catch {
+      // Theme still persisted in localStorage
+    }
+  }
+
+  async function handleSaveProfile(e) {
+    e.preventDefault();
+    if (profileName.trim().length < 2) {
+      toast.error('Name must be at least 2 characters');
+      return;
+    }
+    setSaving(true);
+    try {
+      await updateProfile({ name: profileName.trim() });
+      toast.success('Profile updated');
+      setShowEditProfile(false);
+    } catch (err) {
+      toast.error(err.message || 'Failed to update profile');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleChangePassword(e) {
+    e.preventDefault();
+    if (newPwd.length < 8) {
+      toast.error('New password must be at least 8 characters');
+      return;
+    }
+    if (newPwd !== confirmPwd) {
+      toast.error('New passwords do not match');
+      return;
+    }
+    setSaving(true);
+    try {
+      await changePassword(currentPwd, newPwd);
+      toast.success('Password updated successfully');
+      setCurrentPwd('');
+      setNewPwd('');
+      setConfirmPwd('');
+      setShowChangePassword(false);
+    } catch (err) {
+      toast.error(err.message || 'Failed to change password');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDeleteAccount(e) {
+    e.preventDefault();
+    if (!deletePwd) {
+      toast.error('Enter your password to confirm deletion');
+      return;
+    }
+    setSaving(true);
+    try {
+      await deleteAccount(deletePwd);
+      toast.info('Account deleted');
+      navigate('/login');
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete account');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function handleExportData() {
+    const exportPayload = {
+      exportedAt: new Date().toISOString(),
+      user: { name: user?.name, email: user?.email, role: user?.role },
+      household: household ? { name: household.name, location: household.location, members: (members || []).map((m) => m.name) } : null,
+      expensesCount: expenses?.length || 0,
+      expenses: expenses || [],
+      settlements: settlements || [],
+      bills: bills || [],
+    };
+    const blob = new Blob([JSON.stringify(exportPayload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `dwellio-export-${new Date().toISOString().split('T')[0]}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success('Household summary exported');
   }
 
   function handleLogout() {
@@ -42,36 +178,53 @@ export default function Profile() {
     toast.info('Signed out');
   }
 
-  const { isStandalone, isInstallable, promptInstall } = usePWA();
-
   const sections = [
     {
-      title: 'Account', icon: User,
+      title: 'Account',
+      icon: User,
       items: [
-        { label: 'Personal info', sub: `${user?.name || 'Roommate'} · ${user?.email || 'No email'}` },
-        { label: 'Change password', sub: '' },
-      ],
-    },
-    {
-      title: 'Household', icon: Home,
-      items: [
-        { 
-          label: household?.name || 'No household', 
-          sub: household ? `${members?.length || 1} members · ${user?.role || 'Member'}` : 'Not connected' 
+        {
+          label: 'Personal info',
+          sub: `${user?.name || 'Roommate'} · ${user?.email || 'No email'}`,
+          action: () => setShowEditProfile(true),
         },
-        { label: 'Invite a flatmate', sub: household?.inviteCode ? `Code: ${household.inviteCode}` : '', action: () => navigate('/people') },
+        {
+          label: 'Change password',
+          sub: 'Update your account password',
+          action: () => setShowChangePassword(true),
+        },
       ],
     },
     {
-      title: 'Finances & Debts', icon: Shield,
+      title: 'Household',
+      icon: Home,
+      items: [
+        {
+          label: household?.name || 'No household',
+          sub: household ? `${members?.length || 1} members · ${user?.role || 'Member'}` : 'Tap to create or join a flat',
+          action: () => navigate(household ? '/people' : '/'),
+        },
+        {
+          label: 'Invite a flatmate',
+          sub: household?.inviteCode ? `Code: ${household.inviteCode}` : 'Manage household invites',
+          action: () => navigate('/people'),
+        },
+      ],
+    },
+    {
+      title: 'Finances & Debts',
+      icon: Shield,
       items: [
         {
           label: 'Smart Settlement',
           sub: 'Automatically simplify household debts so fewer payments are needed',
           toggle: true,
-          toggleKey: 'smartSettlement',
           toggleState: !!household?.smartSettlementEnabled,
           customToggle: async () => {
+            if (!household) {
+              toast.info('Join or create a household first');
+              return;
+            }
             try {
               await toggleSmartSettlement(!household?.smartSettlementEnabled);
               toast.success(`Smart Settlement ${!household?.smartSettlementEnabled ? 'enabled' : 'disabled'}`);
@@ -83,113 +236,166 @@ export default function Profile() {
       ],
     },
     {
-      title: 'Notifications', icon: Bell,
+      title: 'Notifications',
+      icon: Bell,
       items: [
-        { label: 'Notification Center', sub: `${unreadCount} unread update${unreadCount === 1 ? '' : 's'}`, action: openNotificationCenter },
-        { label: '🧪 Test Notifications', sub: 'Simulate flatmate activity & alerts', action: () => setShowTestModal(true) },
-        { label: 'Expense alerts', sub: 'When someone adds an expense', toggle: true },
-        { label: 'Bill reminders', sub: '3 days before due date', toggle: true },
-        { label: 'Chore reminders', sub: 'Morning of assigned chores', toggle: true },
-        { label: 'Announcements', sub: 'When someone posts to house', toggle: true },
+        {
+          label: 'Notification Center',
+          sub: `${unreadCount} unread update${unreadCount === 1 ? '' : 's'}`,
+          action: openNotificationCenter,
+        },
+        {
+          label: '🧪 Test Notifications',
+          sub: 'Simulate flatmate activity & alerts',
+          action: () => setShowTestModal(true),
+        },
+        {
+          label: 'Expense alerts',
+          sub: 'When someone adds an expense',
+          toggle: true,
+          prefKey: 'expense',
+        },
+        {
+          label: 'Bill reminders',
+          sub: 'When bills are added or paid',
+          toggle: true,
+          prefKey: 'bill',
+        },
+        {
+          label: 'Chore reminders',
+          sub: 'When chores are assigned or completed',
+          toggle: true,
+          prefKey: 'chore',
+        },
+        {
+          label: 'Announcements',
+          sub: 'When someone posts to house',
+          toggle: true,
+          prefKey: 'announcement',
+        },
       ],
     },
     {
-      title: 'Appearance', icon: Sun,
+      title: 'Appearance',
+      icon: Sun,
       items: [
         { label: 'Theme', sub: darkMode ? 'Dark' : 'Light', showTheme: true },
-        { label: 'Currency', sub: 'Indian Rupee (₹)' },
+        { label: 'Currency', sub: 'Indian Rupee (₹)', noAction: true },
       ],
     },
     {
-      title: 'Privacy', icon: Shield,
+      title: 'Privacy',
+      icon: Shield,
       items: [
-        { label: 'Data & privacy', sub: '' },
-        { label: 'Delete account', sub: '', danger: true },
+        {
+          label: 'Data & privacy',
+          sub: 'Export data & household isolation policy',
+          action: () => setShowPrivacyModal(true),
+        },
+        {
+          label: 'Delete account',
+          sub: 'Permanently remove your account',
+          danger: true,
+          action: () => setShowDeleteAccount(true),
+        },
       ],
     },
     {
-      title: 'About Dwellio', icon: Info,
+      title: 'About Dwellio',
+      icon: Info,
       items: [
-        { label: 'Application Mode', sub: isStandalone ? 'Installed PWA (Standalone App)' : 'Web Browser' },
-        { label: 'Version', sub: '1.0.0' },
-        ...(!isStandalone && isInstallable ? [{ label: 'Install App', sub: 'Add Dwellio to home screen', action: promptInstall }] : []),
-        { label: 'Send feedback', sub: '' },
+        {
+          label: 'Application Mode',
+          sub: isStandalone ? 'Installed PWA (Standalone App)' : 'Web Browser',
+          noAction: true,
+        },
+        { label: 'Version', sub: '1.0.0', noAction: true },
+        ...(!isStandalone && isInstallable
+          ? [{ label: 'Install App', sub: 'Add Dwellio to home screen', action: promptInstall }]
+          : []),
+        {
+          label: 'Send feedback',
+          sub: 'Share suggestions or copy app diagnostics',
+          action: () => setShowFeedbackModal(true),
+        },
       ],
     },
   ];
 
   return (
-    <div className="page">
+    <div className={ui.page}>
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
-        <h1 className="page-header__title" style={{ marginBottom: 20 }}>Profile</h1>
+        <h1 className={`${ui.pageTitle} mb-5`}>Profile</h1>
 
-        {/* Profile header */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 28 }}>
+        <div className="flex items-center gap-4 mb-7">
           <Avatar name={user?.name || 'Roommate'} size="xl" />
-          <div>
-            <p style={{ fontSize: 16, fontWeight: 700, color: 'var(--charcoal)' }}>{user?.name || 'Roommate'}</p>
-            <p style={{ fontSize: 13, color: 'var(--sage-gray)' }}>{user?.email || ''}</p>
-            <p style={{ fontSize: 11, color: 'var(--sage-gray)', marginTop: 2 }}>
+          <div className="min-w-0">
+            <p className="text-[16px] font-bold text-charcoal truncate">{user?.name || 'Roommate'}</p>
+            <p className="text-[13px] text-sage-gray truncate">{user?.email || ''}</p>
+            <p className="text-[11px] text-sage-gray mt-0.5 truncate">
               {household ? `${household.name} · ${user?.role || 'Member'}` : 'No Household Connected'}
             </p>
           </div>
         </div>
 
-        {/* Settings sections */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {sections.map(section => {
+        <div className="flex flex-col gap-3">
+          {sections.map((section) => {
             const SectionIcon = section.icon;
             return (
-              <div key={section.title} className="card">
-                <div className="card__header" style={{ padding: '10px 16px' }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 600, color: 'var(--sage-gray)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+              <div key={section.title} className={ui.card}>
+                <div className={`${ui.cardHeader} !py-2.5 !px-4`}>
+                  <span className="flex items-center gap-1.5 text-[11px] font-semibold text-sage-gray uppercase tracking-[0.5px]">
                     <SectionIcon size={12} /> {section.title}
                   </span>
                 </div>
-                {section.items.map(item => (
+                {section.items.map((item) => (
                   <div
                     key={item.label}
-                    className="card__row"
-                    style={{ cursor: item.action || (!item.toggle && !item.showTheme) ? 'pointer' : 'default', padding: '12px 16px' }}
+                    className={`${ui.cardRow} ${item.action ? 'cursor-pointer hover:bg-secondary/40' : 'cursor-default'} transition-colors`}
                     onClick={() => {
                       if (item.action) item.action();
                     }}
                   >
-                    <div style={{ flex: 1 }}>
-                      <p style={{ fontSize: 13, fontWeight: 500, color: item.danger ? 'var(--danger)' : 'var(--charcoal)' }}>
+                    <div className="flex-1 min-w-0">
+                      <p className={`text-[13px] font-medium ${item.danger ? 'text-danger' : 'text-charcoal'}`}>
                         {item.label}
                       </p>
-                      {item.sub && <p style={{ fontSize: 11, color: 'var(--sage-gray)', marginTop: 2 }}>{item.sub}</p>}
+                      {item.sub && <p className="text-[11px] text-sage-gray mt-0.5 break-words">{item.sub}</p>}
                     </div>
-                    {item.toggle ? (
-                      <button
-                        className={`toggle ${(item.customToggle ? item.toggleState : toggles[item.label]) ? 'toggle--on' : 'toggle--off'}`}
-                        onClick={() => (item.customToggle ? item.customToggle() : handleToggle(item.label))}
-                        role="switch"
-                        aria-checked={item.customToggle ? item.toggleState : toggles[item.label]}
-                        aria-label={item.label}
-                      >
-                        <div className="toggle__knob" />
-                      </button>
-                    ) : item.showTheme ? (
-                      <div style={{ display: 'flex', gap: 4 }}>
+                    {item.toggle ? (() => {
+                      const isOn = !!(item.customToggle ? item.toggleState : toggles[item.prefKey]);
+                      return (
                         <button
-                          className={`chip ${!darkMode ? 'chip--active' : 'chip--inactive'}`}
+                          className={`${ui.toggleBase} ${isOn ? 'bg-forest' : 'bg-border'}`}
+                          onClick={() => (item.customToggle ? item.customToggle() : handleTogglePref(item.prefKey))}
+                          role="switch"
+                          aria-checked={isOn}
+                          aria-label={item.label}
+                        >
+                          <div className={`${ui.toggleKnobBase} ${isOn ? 'left-[19px]' : 'left-[3px]'}`} />
+                        </button>
+                      );
+                    })() : item.showTheme ? (
+                      <div className="flex gap-1 shrink-0">
+                        <button
+                          className={`${ui.chipBase} !text-[11px] !px-2.5 !py-1 ${
+                            !darkMode ? ui.chipActive : ui.chipInactive
+                          }`}
                           onClick={() => handleTheme(false)}
-                          style={{ fontSize: 11, padding: '4px 10px', display: 'flex', alignItems: 'center', gap: 4 }}
                         >
                           <Sun size={11} /> Light
                         </button>
                         <button
-                          className={`chip ${darkMode ? 'chip--active' : 'chip--inactive'}`}
+                          className={`${ui.chipBase} !text-[11px] !px-2.5 !py-1 ${
+                            darkMode ? ui.chipActive : ui.chipInactive
+                          }`}
                           onClick={() => handleTheme(true)}
-                          style={{ fontSize: 11, padding: '4px 10px', display: 'flex', alignItems: 'center', gap: 4 }}
                         >
                           <Moon size={11} /> Dark
                         </button>
                       </div>
-                    ) : (
-                      <ChevronRight size={14} style={{ color: 'var(--sage-gray)' }} />
+                    ) : item.noAction ? null : (
+                      <ChevronRight size={14} className="text-sage-gray shrink-0" />
                     )}
                   </div>
                 ))}
@@ -198,19 +404,134 @@ export default function Profile() {
           })}
         </div>
 
-        {/* Sign out */}
         <button
           onClick={() => setShowLogout(true)}
-          style={{
-            width: '100%', marginTop: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-            padding: '12px', borderRadius: 14, border: '1px solid var(--border)', fontSize: 13, fontWeight: 500, color: 'var(--danger)',
-          }}
+          className="w-full mt-3.5 flex items-center justify-center gap-2 p-3 rounded-[14px] border border-border bg-card hover:bg-secondary/60 text-[13px] font-medium text-danger transition-colors cursor-pointer"
         >
           <LogOut size={14} /> Sign out
         </button>
 
-        <p style={{ textAlign: 'center', fontSize: 11, color: 'var(--sage-gray)', marginTop: 20 }}>dwellio · made with care</p>
+        <p className="text-center text-[11px] text-sage-gray mt-5">dwellio · made with care</p>
       </motion.div>
+
+      <Modal isOpen={showEditProfile} onClose={() => setShowEditProfile(false)} title="Edit personal info" size="sm">
+        <form onSubmit={handleSaveProfile} className="flex flex-col gap-3">
+          <div>
+            <label className={ui.label}>Display Name</label>
+            <input
+              className={ui.input}
+              value={profileName}
+              onChange={(e) => setProfileName(e.target.value)}
+              minLength={2}
+              maxLength={50}
+              required
+            />
+          </div>
+          <div>
+            <label className={ui.label}>Email</label>
+            <input className={`${ui.input} opacity-65`} value={user?.email || ''} disabled />
+          </div>
+          <button type="submit" className={`${ui.btnPrimary} py-[11px]`} disabled={saving}>
+            {saving ? 'Saving...' : 'Save changes'}
+          </button>
+        </form>
+      </Modal>
+
+      <Modal isOpen={showChangePassword} onClose={() => setShowChangePassword(false)} title="Change password" size="sm">
+        <form onSubmit={handleChangePassword} className="flex flex-col gap-2.5">
+          <div>
+            <label className={ui.label}>Current Password</label>
+            <input
+              type="password"
+              className={ui.input}
+              value={currentPwd}
+              onChange={(e) => setCurrentPwd(e.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <label className={ui.label}>New Password</label>
+            <input
+              type="password"
+              className={ui.input}
+              placeholder="At least 8 characters"
+              value={newPwd}
+              onChange={(e) => setNewPwd(e.target.value)}
+              required
+            />
+          </div>
+          <div className="mb-1">
+            <label className={ui.label}>Confirm New Password</label>
+            <input
+              type="password"
+              className={ui.input}
+              value={confirmPwd}
+              onChange={(e) => setConfirmPwd(e.target.value)}
+              required
+            />
+          </div>
+          <button type="submit" className={`${ui.btnPrimary} py-[11px]`} disabled={saving}>
+            {saving ? 'Updating...' : 'Update password'}
+          </button>
+        </form>
+      </Modal>
+
+      <Modal isOpen={showPrivacyModal} onClose={() => setShowPrivacyModal(false)} title="Data & Privacy" size="sm">
+        <p className="text-[13px] text-sage-gray leading-relaxed mb-3.5">
+          Your expenses, bills, chores, shopping items, and announcements are strictly isolated to members of your household.
+        </p>
+        <button className={`${ui.btnPrimary} w-full py-[11px]`} onClick={handleExportData}>
+          <Download size={14} /> Export Household JSON Summary
+        </button>
+      </Modal>
+
+      <Modal isOpen={showDeleteAccount} onClose={() => setShowDeleteAccount(false)} title="Delete account" size="sm">
+        <form onSubmit={handleDeleteAccount} className="flex flex-col gap-3">
+          <p className="text-[13px] text-danger leading-snug">
+            This permanently deletes your Dwellio account and removes you from your household. Enter your password to confirm.
+          </p>
+          <input
+            type="password"
+            className={ui.input}
+            placeholder="Your current password"
+            value={deletePwd}
+            onChange={(e) => setDeletePwd(e.target.value)}
+            required
+          />
+          <button type="submit" className={`${ui.btnDanger} py-[11px]`} disabled={saving}>
+            {saving ? 'Deleting...' : 'Permanently delete account'}
+          </button>
+        </form>
+      </Modal>
+
+      <Modal isOpen={showFeedbackModal} onClose={() => setShowFeedbackModal(false)} title="Send feedback" size="sm">
+        <div className="flex flex-col gap-3">
+          <p className="text-[12.5px] text-sage-gray leading-snug">
+            Describe an issue or feature suggestion below to copy a clean feedback summary with app diagnostics.
+          </p>
+          <textarea
+            rows={4}
+            className={ui.input}
+            placeholder="Share your thoughts..."
+            value={feedbackText}
+            onChange={(e) => setFeedbackText(e.target.value)}
+          />
+          <button
+            type="button"
+            className={ui.btnPrimary}
+            disabled={!feedbackText.trim()}
+            onClick={() => {
+              const summary = `Dwellio v1.0.0 (${isStandalone ? 'PWA' : 'Web'})\nFeedback: ${feedbackText.trim()}`;
+              navigator.clipboard?.writeText(summary);
+              toast.success('Feedback summary copied to clipboard!');
+              setFeedbackText('');
+              setShowFeedbackModal(false);
+            }}
+          >
+            Copy Feedback Summary
+          </button>
+        </div>
+      </Modal>
 
       <ConfirmDialog
         isOpen={showLogout}
@@ -222,10 +543,7 @@ export default function Profile() {
         variant="danger"
       />
 
-      <TestNotificationModal
-        isOpen={showTestModal}
-        onClose={() => setShowTestModal(false)}
-      />
+      <TestNotificationModal isOpen={showTestModal} onClose={() => setShowTestModal(false)} />
     </div>
   );
 }

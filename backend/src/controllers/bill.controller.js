@@ -44,7 +44,14 @@ export const remove = catchAsync(async (req, res) => {
 });
 
 export const togglePaid = catchAsync(async (req, res) => {
-  const bill = await billService.toggleBillPaid(req.params.id, req.user._id, getHouseholdId(req), req.emitSocket);
+  const recordExpense = Boolean(req.body?.recordExpense);
+  const bill = await billService.toggleBillPaid(
+    req.params.id,
+    req.user._id,
+    getHouseholdId(req),
+    req.emitSocket,
+    { recordExpense }
+  );
   res.status(200).json({ success: true, data: bill });
 });
 

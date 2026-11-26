@@ -1,35 +1,39 @@
 import { useState } from 'react';
-import { 
-  Send, Receipt, CheckSquare, 
-  ShoppingCart, FileText, Megaphone, Check, Bell, AlertCircle, ShieldCheck
+import {
+  Send,
+  Receipt,
+  CheckSquare,
+  ShoppingCart,
+  FileText,
+  Megaphone,
+  Check,
+  Bell,
+  AlertCircle,
+  ShieldCheck,
 } from 'lucide-react';
 import Modal from './Modal';
 import { useNotification } from '../../context/NotificationContext';
 import { useHousehold } from '../../context/HouseholdContext';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { ui } from '../../utils/styles';
 
 export default function TestNotificationModal({ isOpen, onClose }) {
-  const { 
-    notifyHousehold, 
-    nativePermission,
-    requestNativePermission,
-    sendNativeNotification,
-  } = useNotification();
+  const { notifyHousehold, nativePermission, requestNativePermission, sendNativeNotification } = useNotification();
   const { members } = useHousehold();
   const { user } = useAuth();
   const toast = useToast();
 
-  const otherMembers = (members || []).filter(m => m.name !== user?.name);
-  const actorList = otherMembers.length > 0 
-    ? otherMembers.map(m => m.name) 
-    : ['Roommate'];
+  const otherMembers = (members || []).filter((m) => m.name !== user?.name);
+  const actorList = otherMembers.length > 0 ? otherMembers.map((m) => m.name) : ['Roommate'];
 
   const [selectedCategory, setSelectedCategory] = useState('expense');
   const [customActor, setCustomActor] = useState(actorList[0] || 'Roommate');
   const [customTitle, setCustomTitle] = useState('');
   const [customMessage, setCustomMessage] = useState('');
   const [lastSent, setLastSent] = useState(null);
+
+  const effectiveActor = actorList.includes(customActor) ? customActor : actorList[0] || 'Roommate';
 
   const handleEnableNative = async () => {
     const perm = await requestNativePermission();
@@ -45,9 +49,8 @@ export default function TestNotificationModal({ isOpen, onClose }) {
     }
   };
 
-  const currentActorName = customActor || actorList[0] || 'Roommate';
+  const currentActorName = effectiveActor;
 
-  // Quick Preset Scenarios
   const PRESETS = [
     {
       id: 'expense_groceries',
@@ -166,12 +169,34 @@ export default function TestNotificationModal({ isOpen, onClose }) {
       return;
     }
 
+    const prefix =
+      selectedCategory === 'expense'
+        ? '💰'
+        : selectedCategory === 'chore'
+        ? '🧹'
+        : selectedCategory === 'shopping'
+        ? '🛒'
+        : selectedCategory === 'bill'
+        ? '📄'
+        : '📢';
+
+    const actionUrl =
+      selectedCategory === 'expense'
+        ? '/expenses'
+        : selectedCategory === 'chore'
+        ? '/chores'
+        : selectedCategory === 'shopping'
+        ? '/shopping'
+        : selectedCategory === 'bill'
+        ? '/bills'
+        : '/people';
+
     notifyHousehold({
       actorName: currentActorName,
       type: selectedCategory,
-      title: `${selectedCategory === 'expense' ? '💰' : selectedCategory === 'chore' ? '🧹' : selectedCategory === 'shopping' ? '🛒' : selectedCategory === 'bill' ? '📄' : '📢'} ${currentActorName}: ${customTitle.trim()}`,
+      title: `${prefix} ${currentActorName}: ${customTitle.trim()}`,
       message: customMessage.trim() || 'Activity updated in your flat.',
-      actionUrl: selectedCategory === 'expense' ? '/expenses' : selectedCategory === 'chore' ? '/chores' : selectedCategory === 'shopping' ? '/shopping' : selectedCategory === 'bill' ? '/bills' : '/people',
+      actionUrl,
     });
 
     toast.success(`Custom notification sent from ${currentActorName}!`);
@@ -181,44 +206,23 @@ export default function TestNotificationModal({ isOpen, onClose }) {
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="🧪 Test Flat Notifications">
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {/* Native Browser / OS Notification Permission Status */}
+      <div className="flex flex-col gap-4">
         {nativePermission === 'granted' ? (
-          <div style={{
-            padding: '12px 14px',
-            borderRadius: 14,
-            background: 'rgba(111, 143, 114, 0.14)',
-            border: '1px solid var(--success)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
-              <div style={{
-                width: 34,
-                height: 34,
-                borderRadius: 10,
-                background: 'var(--success)',
-                color: '#fff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}>
+          <div className="px-3.5 py-3 rounded-[14px] bg-success/15 border border-success flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <div className="w-[34px] h-[34px] rounded-[10px] bg-success text-white flex items-center justify-center shrink-0">
                 <ShieldCheck size={20} />
               </div>
               <div>
-                <p style={{ fontSize: 13, fontWeight: 700, margin: 0, color: 'var(--charcoal)' }}>
-                  ✅ Native OS Notifications Active
-                </p>
-                <p style={{ fontSize: 11, color: 'var(--sage-gray)', margin: '2px 0 0 0' }}>
+                <p className="text-[13px] font-bold m-0 text-charcoal">✅ Native OS Notifications Active</p>
+                <p className="text-[11px] text-sage-gray mt-0.5">
                   Alerts will pop up on your Windows/Mac/Phone system tray.
                 </p>
               </div>
             </div>
             <button
-              className="btn btn--primary btn--sm"
+              type="button"
+              className={`${ui.btnPrimary} ${ui.btnSm} !text-[11px] !font-bold whitespace-nowrap`}
               onClick={() => {
                 sendNativeNotification({
                   title: '🏠 Dwellio OS Alert',
@@ -227,166 +231,101 @@ export default function TestNotificationModal({ isOpen, onClose }) {
                 });
                 toast.success('Triggered OS notification popup!');
               }}
-              style={{ padding: '6px 12px', fontSize: 11, fontWeight: 700, borderRadius: 8, whiteSpace: 'nowrap' }}
             >
               Test OS Popup
             </button>
           </div>
         ) : nativePermission === 'denied' ? (
-          <div style={{
-            padding: '12px 14px',
-            borderRadius: 14,
-            background: 'rgba(231, 76, 60, 0.1)',
-            border: '1px solid rgba(231, 76, 60, 0.4)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <AlertCircle size={20} style={{ color: 'var(--danger)', flexShrink: 0 }} />
+          <div className="px-3.5 py-3 rounded-[14px] bg-danger/10 border border-danger/40 flex flex-col gap-2">
+            <div className="flex items-center gap-2.5">
+              <AlertCircle size={20} className="text-danger shrink-0" />
               <div>
-                <p style={{ fontSize: 13, fontWeight: 700, margin: 0, color: 'var(--danger)' }}>
-                  Notifications are Blocked in Browser
-                </p>
-                <p style={{ fontSize: 11, color: 'var(--charcoal)', margin: '3px 0 0 0', lineHeight: 1.4 }}>
+                <p className="text-[13px] font-bold m-0 text-danger">Notifications are Blocked in Browser</p>
+                <p className="text-[11px] text-charcoal mt-[3px] leading-[1.4]">
                   The browser does not show the prompt because it was set to <strong>Block</strong>.
                 </p>
               </div>
             </div>
-            <div style={{
-              fontSize: 11,
-              background: 'var(--card)',
-              padding: '8px 10px',
-              borderRadius: 8,
-              border: '1px solid var(--border)',
-              color: 'var(--charcoal)',
-              lineHeight: 1.45,
-            }}>
-              <strong>To enable OS notifications:</strong><br />
-              1. Look at your browser address bar at the top (next to <code>localhost</code>).<br />
-              2. Click the <strong>Site Controls 🔒 or ⚙️</strong> on the left.<br />
-              3. Set <strong>Notifications</strong> to <strong>"Allow"</strong>.<br />
+            <div className="text-[11px] bg-card px-2.5 py-2 rounded-lg border border-border text-charcoal leading-[1.45]">
+              <strong>To enable OS notifications:</strong>
+              <br />
+              1. Look at your browser address bar at the top (next to <code>localhost</code>).
+              <br />
+              2. Click the <strong>Site Controls 🔒 or ⚙️</strong> on the left.
+              <br />
+              3. Set <strong>Notifications</strong> to <strong>"Allow"</strong>.
+              <br />
               4. Then click the button below:
             </div>
             <button
-              className="btn btn--primary btn--sm"
+              type="button"
+              className={`${ui.btnPrimary} ${ui.btnSm} !font-bold self-start`}
               onClick={handleEnableNative}
-              style={{ padding: '7px 12px', fontSize: 12, fontWeight: 700, borderRadius: 8, alignSelf: 'flex-start' }}
             >
               🔄 Re-check Permission
             </button>
           </div>
         ) : (
-          <div style={{
-            padding: '12px 14px',
-            borderRadius: 14,
-            background: 'rgba(217, 119, 87, 0.12)',
-            border: '1px solid rgba(217, 119, 87, 0.3)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
-              <div style={{
-                width: 34,
-                height: 34,
-                borderRadius: 10,
-                background: 'var(--terracotta)',
-                color: '#fff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}>
+          <div className="px-3.5 py-3 rounded-[14px] bg-terracotta/12 border border-terracotta/30 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <div className="w-[34px] h-[34px] rounded-[10px] bg-terracotta text-white flex items-center justify-center shrink-0">
                 <Bell size={18} />
               </div>
               <div>
-                <p style={{ fontSize: 13, fontWeight: 700, margin: 0, color: 'var(--charcoal)' }}>
-                  Enable Device OS Notifications
-                </p>
-                <p style={{ fontSize: 11, color: 'var(--sage-gray)', margin: '2px 0 0 0' }}>
+                <p className="text-[13px] font-bold m-0 text-charcoal">Enable Device OS Notifications</p>
+                <p className="text-[11px] text-sage-gray mt-0.5">
                   Click to allow Windows / Mac / Phone system alerts.
                 </p>
               </div>
             </div>
             <button
-              className="btn btn--primary btn--sm"
+              type="button"
+              className={`${ui.btnPrimary} ${ui.btnSm} !font-bold whitespace-nowrap`}
               onClick={handleEnableNative}
-              style={{ padding: '7px 14px', fontSize: 12, fontWeight: 700, borderRadius: 8, whiteSpace: 'nowrap' }}
             >
               Ask Permission
             </button>
           </div>
         )}
 
-        <p style={{ fontSize: 13, color: 'var(--sage-gray)', margin: 0, lineHeight: 1.45 }}>
+        <p className="text-[13px] text-sage-gray m-0 leading-[1.45]">
           Trigger a flatmate scenario to test real-time notification alerts sent to your flat and device:
         </p>
 
-        {/* 1-Tap Preset Scenarios */}
         <div>
-          <label className="input-label" style={{ fontWeight: 700, textTransform: 'uppercase', fontSize: 11, letterSpacing: 0.5, marginBottom: 8 }}>
+          <label className={`${ui.label} !font-bold uppercase !text-[11px] tracking-[0.5px] !mb-2`}>
             Quick Preset Alerts
           </label>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div className="flex flex-col gap-2">
             {PRESETS.map((preset) => {
               const Icon = preset.icon;
               const isSent = lastSent === preset.id;
               return (
                 <button
+                  type="button"
                   key={preset.id}
                   onClick={() => handleRunPreset(preset)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                    padding: '10px 14px',
-                    borderRadius: 12,
-                    border: '1px solid var(--border)',
-                    background: isSent ? 'rgba(111, 143, 114, 0.15)' : 'var(--card)',
-                    color: 'var(--charcoal)',
-                    textAlign: 'left',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease',
-                  }}
+                  className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border border-border text-charcoal text-left transition-all duration-150 ${
+                    isSent ? 'bg-success/15' : 'bg-card hover:bg-secondary/60'
+                  }`}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
-                    <div style={{
-                      width: 32,
-                      height: 32,
-                      borderRadius: 10,
-                      background: 'var(--secondary)',
-                      color: 'var(--forest)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0
-                    }}>
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <div className="w-8 h-8 rounded-[10px] bg-secondary text-forest flex items-center justify-center shrink-0">
                       <Icon size={16} />
                     </div>
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <p style={{ fontSize: 13, fontWeight: 700, margin: 0, color: 'var(--charcoal)' }}>
-                        {preset.label} <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--sage-gray)' }}>by {preset.actor}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13px] font-bold m-0 text-charcoal">
+                        {preset.label}{' '}
+                        <span className="text-[11px] font-medium text-sage-gray">by {preset.actor}</span>
                       </p>
-                      <p style={{ fontSize: 12, color: 'var(--sage-gray)', margin: '2px 0 0 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {preset.detail}
-                      </p>
+                      <p className="text-[12px] text-sage-gray mt-0.5 truncate">{preset.detail}</p>
                     </div>
                   </div>
-                  <span style={{
-                    fontSize: 11,
-                    fontWeight: 700,
-                    padding: '4px 10px',
-                    borderRadius: 8,
-                    background: isSent ? 'var(--success)' : 'var(--forest)',
-                    color: '#fff',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    flexShrink: 0
-                  }}>
+                  <span
+                    className={`text-[11px] font-bold px-2.5 py-1 rounded-lg text-white flex items-center gap-1 shrink-0 ${
+                      isSent ? 'bg-success' : 'bg-forest'
+                    }`}
+                  >
                     {isSent ? <Check size={12} /> : <Send size={11} />} {isSent ? 'Sent!' : 'Trigger'}
                   </span>
                 </button>
@@ -395,19 +334,19 @@ export default function TestNotificationModal({ isOpen, onClose }) {
           </div>
         </div>
 
-        {/* Custom Notification Tester */}
-        <div style={{ borderTop: '1px solid var(--border)', paddingTop: 14 }}>
-          <label className="input-label" style={{ fontWeight: 700, textTransform: 'uppercase', fontSize: 11, letterSpacing: 0.5, marginBottom: 8 }}>
+        <div className="border-t border-border pt-3.5">
+          <label className={`${ui.label} !font-bold uppercase !text-[11px] tracking-[0.5px] !mb-2`}>
             Custom Test Alert
           </label>
 
-          <div className="form-group" style={{ marginBottom: 10 }}>
-            <label className="input-label">Actor (Simulated Flatmate)</label>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <div className="mb-2.5">
+            <label className={ui.label}>Actor (Simulated Flatmate)</label>
+            <div className="flex gap-1.5 flex-wrap">
               {actorList.map((act) => (
                 <button
+                  type="button"
                   key={act}
-                  className={`chip ${customActor === act ? 'chip--active' : 'chip--inactive'}`}
+                  className={`${ui.chipBase} ${effectiveActor === act ? ui.chipActive : ui.chipInactive}`}
                   onClick={() => setCustomActor(act)}
                 >
                   {act}
@@ -416,15 +355,17 @@ export default function TestNotificationModal({ isOpen, onClose }) {
             </div>
           </div>
 
-          <div className="form-group" style={{ marginBottom: 10 }}>
-            <label className="input-label">Category</label>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <div className="mb-2.5">
+            <label className={ui.label}>Category</label>
+            <div className="flex gap-1.5 flex-wrap">
               {['expense', 'chore', 'shopping', 'bill', 'announcement'].map((cat) => (
                 <button
+                  type="button"
                   key={cat}
-                  className={`chip ${selectedCategory === cat ? 'chip--active' : 'chip--inactive'}`}
+                  className={`${ui.chipBase} capitalize ${
+                    selectedCategory === cat ? ui.chipActive : ui.chipInactive
+                  }`}
                   onClick={() => setSelectedCategory(cat)}
-                  style={{ textTransform: 'capitalize' }}
                 >
                   {cat}
                 </button>
@@ -432,18 +373,18 @@ export default function TestNotificationModal({ isOpen, onClose }) {
             </div>
           </div>
 
-          <div className="form-group" style={{ marginBottom: 10 }}>
+          <div className="mb-2.5">
             <input
-              className="input"
+              className={ui.input}
               placeholder="e.g. Added ₹850 for Water Tanker"
               value={customTitle}
               onChange={(e) => setCustomTitle(e.target.value)}
             />
           </div>
 
-          <div className="form-group" style={{ marginBottom: 14 }}>
+          <div className="mb-3.5">
             <input
-              className="input"
+              className={ui.input}
               placeholder="Optional details / message..."
               value={customMessage}
               onChange={(e) => setCustomMessage(e.target.value)}
@@ -451,8 +392,8 @@ export default function TestNotificationModal({ isOpen, onClose }) {
           </div>
 
           <button
-            className="btn btn--primary"
-            style={{ width: '100%', padding: '12px' }}
+            type="button"
+            className={`${ui.btnPrimary} w-full py-3`}
             onClick={handleSendCustom}
             disabled={!customTitle.trim()}
           >

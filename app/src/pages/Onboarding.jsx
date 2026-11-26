@@ -2,14 +2,11 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import QRCode from 'qrcode';
-import { 
-  Home, KeyRound, ArrowRight, ArrowLeft, Plus, Check, Copy, 
-  Sparkles, Shield, QrCode, Share2, LogOut 
-} from 'lucide-react';
+import { Home, KeyRound, ArrowRight, ArrowLeft, Check, Copy, Sparkles, Share2, LogOut } from 'lucide-react';
 import { useHousehold } from '../context/HouseholdContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import './Onboarding.css';
+import { ui } from '../utils/styles';
 
 export default function Onboarding() {
   const navigate = useNavigate();
@@ -20,31 +17,25 @@ export default function Onboarding() {
   const { createHousehold, joinHousehold, hasHousehold } = useHousehold();
   const toast = useToast();
 
-  // Mode: 'choose' | 'create' | 'join' | 'created_success'
   const [mode, setMode] = useState(codeParam ? 'join' : 'choose');
-
-  // Form states
   const [flatName, setFlatName] = useState('');
   const [locationName, setLocationName] = useState('');
   const [address, setAddress] = useState('');
-  const [inviteCodeInput, setInviteCodeInput] = useState(codeParam.toUpperCase());
+  const [inviteCodeInput, setInviteCodeInput] = useState(codeParam);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
 
-  // Created household details for invitation display
   const [createdResult, setCreatedResult] = useState(null);
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  // If user already has a household, go to dashboard
   useEffect(() => {
     if (hasHousehold && mode !== 'created_success') {
       navigate('/');
     }
   }, [hasHousehold, mode, navigate]);
 
-  // Handle Create Household
   async function handleCreate(e) {
     e.preventDefault();
     setFormError('');
@@ -64,7 +55,6 @@ export default function Onboarding() {
         address: address.trim(),
       });
 
-      // Generate QR Code data URL using the invite link
       const inviteCode = res.inviteCode || `${shortName}-1000`;
       const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
       const shareUrl = `${origin}/join?code=${inviteCode}`;
@@ -73,22 +63,14 @@ export default function Onboarding() {
         const qrData = await QRCode.toDataURL(shareUrl, {
           width: 220,
           margin: 1,
-          color: {
-            dark: '#243B36',
-            light: '#F7F4EE',
-          },
+          color: { dark: '#243B36', light: '#F7F4EE' },
         });
         setQrCodeDataUrl(qrData);
       } catch (qrErr) {
         console.warn('Failed to generate QR code:', qrErr);
       }
 
-      setCreatedResult({
-        ...res,
-        inviteCode,
-        shareUrl,
-      });
-
+      setCreatedResult({ ...res, inviteCode, shareUrl });
       setMode('created_success');
       toast.success(`Created "${flatName}"!`);
     } catch (err) {
@@ -98,12 +80,11 @@ export default function Onboarding() {
     }
   }
 
-  // Handle Join Household
   async function handleJoin(e) {
     e.preventDefault();
     setFormError('');
 
-    const cleanCode = inviteCodeInput.trim().toUpperCase();
+    const cleanCode = inviteCodeInput.trim();
     if (!cleanCode) {
       setFormError('Please enter your invite code');
       return;
@@ -140,12 +121,16 @@ export default function Onboarding() {
   const userName = user?.name || 'there';
 
   return (
-    <div className="onboarding-page">
-      <div className="onboarding-topbar">
-        <div className="onboarding-logo">dwellio</div>
-        <button 
-          className="onboarding-logout-btn"
-          onClick={() => { logout(); navigate('/login'); }}
+    <div className="min-h-screen min-h-dvh bg-background flex flex-col px-4 pt-4 pb-10">
+      <div className="flex items-center justify-between max-w-[480px] mx-auto w-full px-1 pt-2 pb-4">
+        <div className="text-[24px] font-bold text-forest tracking-[-0.5px]">dwellio</div>
+        <button
+          type="button"
+          className="text-sage-gray text-[12px] font-medium flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-forest/5 hover:text-charcoal transition-all duration-200"
+          onClick={() => {
+            logout();
+            navigate('/login');
+          }}
           title="Sign out"
         >
           <LogOut size={14} />
@@ -153,9 +138,8 @@ export default function Onboarding() {
         </button>
       </div>
 
-      <div className="onboarding-container">
+      <div className="max-w-[480px] w-full m-auto">
         <AnimatePresence mode="wait">
-          {/* ────────────────── STEP 1: CHOOSE ────────────────── */}
           {mode === 'choose' && (
             <motion.div
               key="choose"
@@ -163,60 +147,72 @@ export default function Onboarding() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -16 }}
               transition={{ duration: 0.25 }}
-              className="onboarding-card"
+              className="bg-card border border-border rounded-[20px] px-6 py-7 shadow-[0_4px_20px_rgba(36,59,54,0.04)]"
             >
-              <div className="onboarding-header">
-                <div className="onboarding-badge">
-                  <Sparkles size={13} style={{ color: 'var(--terracotta)' }} />
+              <div className="mb-6">
+                <div className="inline-flex items-center gap-1.5 bg-terracotta/10 text-terracotta px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-[0.5px] mb-3">
+                  <Sparkles size={13} className="text-terracotta" />
                   <span>Welcome to Dwellio</span>
                 </div>
-                <h1 className="onboarding-title">Let's get your household set up</h1>
-                <p className="onboarding-subtitle">
+                <h1 className="text-[22px] font-bold text-charcoal tracking-[-0.4px] leading-[1.25] mb-2">
+                  Let's get your household set up
+                </h1>
+                <p className="text-[13px] text-sage-gray leading-normal m-0">
                   Hello {userName}, choose how you'd like to get started today:
                 </p>
               </div>
 
-              <div className="onboarding-choices">
-                {/* Choice 1: Create Household */}
+              <div className="flex flex-col gap-3">
                 <button
-                  className="onboarding-choice-card onboarding-choice-card--primary"
-                  onClick={() => { setFormError(''); setMode('create'); }}
+                  type="button"
+                  className="group flex items-center gap-4 px-4 py-[18px] bg-card border-[1.5px] border-forest/20 rounded-2xl text-left w-full hover:-translate-y-0.5 hover:border-forest hover:shadow-[0_6px_16px_rgba(36,59,54,0.08)] transition-all duration-200"
+                  onClick={() => {
+                    setFormError('');
+                    setMode('create');
+                  }}
                 >
-                  <div className="onboarding-choice-icon onboarding-choice-icon--house">
+                  <div className="w-[50px] h-[50px] rounded-[14px] bg-forest text-ivory flex items-center justify-center shrink-0">
                     <Home size={28} />
                   </div>
-                  <div className="onboarding-choice-body">
-                    <div className="onboarding-choice-title-wrap">
-                      <h2 className="onboarding-choice-title">Create a Household</h2>
-                      <span className="onboarding-tag">Admin</span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <h2 className="text-[15px] font-bold text-charcoal m-0">Create a Household</h2>
+                      <span className="text-[10px] font-bold uppercase bg-forest/10 text-forest px-1.5 py-0.5 rounded">
+                        Admin
+                      </span>
                     </div>
-                    <p className="onboarding-choice-desc">
+                    <p className="text-[12px] text-sage-gray leading-[1.4] m-0">
                       Start a new home for your flat. You'll get an invite code and QR code to add your flatmates.
                     </p>
                   </div>
-                  <div className="onboarding-choice-arrow">
+                  <div className="text-sage-gray shrink-0 group-hover:translate-x-[3px] group-hover:text-forest transition-all duration-200">
                     <ArrowRight size={18} />
                   </div>
                 </button>
 
-                {/* Choice 2: Join Household */}
                 <button
-                  className="onboarding-choice-card"
-                  onClick={() => { setFormError(''); setMode('join'); }}
+                  type="button"
+                  className="group flex items-center gap-4 px-4 py-[18px] bg-card border-[1.5px] border-border rounded-2xl text-left w-full hover:-translate-y-0.5 hover:border-forest hover:shadow-[0_6px_16px_rgba(36,59,54,0.08)] transition-all duration-200"
+                  onClick={() => {
+                    setFormError('');
+                    setMode('join');
+                  }}
                 >
-                  <div className="onboarding-choice-icon onboarding-choice-icon--join">
+                  <div className="w-[50px] h-[50px] rounded-[14px] bg-secondary text-forest flex items-center justify-center shrink-0">
                     <KeyRound size={26} />
                   </div>
-                  <div className="onboarding-choice-body">
-                    <div className="onboarding-choice-title-wrap">
-                      <h2 className="onboarding-choice-title">Join a Household</h2>
-                      <span className="onboarding-tag onboarding-tag--member">Member</span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <h2 className="text-[15px] font-bold text-charcoal m-0">Join a Household</h2>
+                      <span className="text-[10px] font-bold uppercase bg-sage-gray/12 text-sage-gray px-1.5 py-0.5 rounded">
+                        Member
+                      </span>
                     </div>
-                    <p className="onboarding-choice-desc">
+                    <p className="text-[12px] text-sage-gray leading-[1.4] m-0">
                       Your flatmate already set up Dwellio? Enter their invite code to join the flat.
                     </p>
                   </div>
-                  <div className="onboarding-choice-arrow">
+                  <div className="text-sage-gray shrink-0 group-hover:translate-x-[3px] group-hover:text-forest transition-all duration-200">
                     <ArrowRight size={18} />
                   </div>
                 </button>
@@ -224,7 +220,6 @@ export default function Onboarding() {
             </motion.div>
           )}
 
-          {/* ────────────────── STEP 2A: CREATE FORM ────────────────── */}
           {mode === 'create' && (
             <motion.div
               key="create"
@@ -232,88 +227,93 @@ export default function Onboarding() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -16 }}
               transition={{ duration: 0.25 }}
-              className="onboarding-card"
+              className="bg-card border border-border rounded-[20px] px-6 py-7 shadow-[0_4px_20px_rgba(36,59,54,0.04)]"
             >
-              <button 
-                className="onboarding-back-btn" 
-                onClick={() => { setFormError(''); setMode('choose'); }}
+              <button
+                type="button"
+                className="text-sage-gray text-[12px] font-semibold inline-flex items-center gap-1 px-2 py-1 -ml-2 mb-3 rounded-md hover:text-charcoal hover:bg-secondary transition-colors"
+                onClick={() => {
+                  setFormError('');
+                  setMode('choose');
+                }}
               >
                 <ArrowLeft size={14} /> Back
               </button>
 
-              <div className="onboarding-header">
-                <div className="onboarding-icon-circle">
+              <div className="mb-6">
+                <div className="w-12 h-12 rounded-[14px] bg-forest/10 text-forest flex items-center justify-center mb-4">
                   <Home size={24} />
                 </div>
-                <h1 className="onboarding-title">Name your household</h1>
-                <p className="onboarding-subtitle">
+                <h1 className="text-[22px] font-bold text-charcoal tracking-[-0.4px] leading-[1.25] mb-2">
+                  Name your household
+                </h1>
+                <p className="text-[13px] text-sage-gray leading-normal m-0">
                   Give your flat a name. You can invite flatmates right after this.
                 </p>
               </div>
 
               {formError && (
-                <div className="auth-error" style={{ marginBottom: 16 }}>
+                <div className="px-3.5 py-2.5 rounded-[10px] bg-danger/10 text-danger text-[13px] font-medium mb-4">
                   {formError}
                 </div>
               )}
 
-              <form onSubmit={handleCreate} className="onboarding-form">
-                <div className="form-group">
-                  <label className="input-label" htmlFor="create-flat-name">
+              <form onSubmit={handleCreate} className="flex flex-col gap-4">
+                <div>
+                  <label className={ui.label} htmlFor="create-flat-name">
                     Household / Flat Name *
                   </label>
                   <input
                     id="create-flat-name"
-                    className="input"
+                    className={ui.input}
                     placeholder="e.g. The Green House, Flat 402, Sunset Heights"
                     value={flatName}
-                    onChange={e => setFlatName(e.target.value)}
+                    onChange={(e) => setFlatName(e.target.value)}
                     autoFocus
                     required
                   />
-                  <p className="input-hint">This is how your flat will be identified by roommates.</p>
+                  <p className="text-[11px] text-sage-gray mt-1">
+                    This is how your flat will be identified by roommates.
+                  </p>
                 </div>
 
-                <div className="form-group">
-                  <label className="input-label" htmlFor="create-location">
-                    City / Neighborhood <span className="input-optional">(optional)</span>
+                <div>
+                  <label className={ui.label} htmlFor="create-location">
+                    City / Neighborhood <span className="font-normal text-sage-gray">(optional)</span>
                   </label>
                   <input
                     id="create-location"
-                    className="input"
+                    className={ui.input}
                     placeholder="e.g. Bandra West, Mumbai"
                     value={locationName}
-                    onChange={e => setLocationName(e.target.value)}
+                    onChange={(e) => setLocationName(e.target.value)}
                   />
                 </div>
 
-                <div className="form-group">
-                  <label className="input-label" htmlFor="create-address">
-                    Full Address <span className="input-optional">(optional)</span>
+                <div>
+                  <label className={ui.label} htmlFor="create-address">
+                    Full Address <span className="font-normal text-sage-gray">(optional)</span>
                   </label>
                   <input
                     id="create-address"
-                    className="input"
+                    className={ui.input}
                     placeholder="e.g. Block C, Green View Apartments"
                     value={address}
-                    onChange={e => setAddress(e.target.value)}
+                    onChange={(e) => setAddress(e.target.value)}
                   />
                 </div>
 
-                <div className="onboarding-actions">
-                  <button
-                    type="submit"
-                    className="btn btn--primary onboarding-submit-btn"
-                    disabled={submitting || !flatName.trim()}
-                  >
-                    {submitting ? 'Creating household...' : 'Create Household'}
-                  </button>
-                </div>
+                <button
+                  type="submit"
+                  className={`${ui.btnPrimary} w-full !p-3.5 !text-[14px] !font-bold !rounded-xl gap-2`}
+                  disabled={submitting || !flatName.trim()}
+                >
+                  {submitting ? 'Creating household...' : 'Create Household'}
+                </button>
               </form>
             </motion.div>
           )}
 
-          {/* ────────────────── STEP 2B: JOIN FORM ────────────────── */}
           {mode === 'join' && (
             <motion.div
               key="join"
@@ -321,90 +321,99 @@ export default function Onboarding() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -16 }}
               transition={{ duration: 0.25 }}
-              className="onboarding-card"
+              className="bg-card border border-border rounded-[20px] px-6 py-7 shadow-[0_4px_20px_rgba(36,59,54,0.04)]"
             >
-              <button 
-                className="onboarding-back-btn" 
-                onClick={() => { setFormError(''); setMode('choose'); }}
+              <button
+                type="button"
+                className="text-sage-gray text-[12px] font-semibold inline-flex items-center gap-1 px-2 py-1 -ml-2 mb-3 rounded-md hover:text-charcoal hover:bg-secondary transition-colors"
+                onClick={() => {
+                  setFormError('');
+                  setMode('choose');
+                }}
               >
                 <ArrowLeft size={14} /> Back
               </button>
 
-              <div className="onboarding-header">
-                <div className="onboarding-icon-circle onboarding-icon-circle--join">
+              <div className="mb-6">
+                <div className="w-12 h-12 rounded-[14px] bg-terracotta/10 text-terracotta flex items-center justify-center mb-4">
                   <KeyRound size={24} />
                 </div>
-                <h1 className="onboarding-title">Enter flat invite code</h1>
-                <p className="onboarding-subtitle">
+                <h1 className="text-[22px] font-bold text-charcoal tracking-[-0.4px] leading-[1.25] mb-2">
+                  Enter flat invite code
+                </h1>
+                <p className="text-[13px] text-sage-gray leading-normal m-0">
                   Ask your flatmate for their flat's invite code or link.
                 </p>
               </div>
 
               {formError && (
-                <div className="auth-error" style={{ marginBottom: 16 }}>
+                <div className="px-3.5 py-2.5 rounded-[10px] bg-danger/10 text-danger text-[13px] font-medium mb-4">
                   {formError}
                 </div>
               )}
 
-              <form onSubmit={handleJoin} className="onboarding-form">
-                <div className="form-group">
-                  <label className="input-label" htmlFor="join-code">
+              <form onSubmit={handleJoin} className="flex flex-col gap-4">
+                <div>
+                  <label className={ui.label} htmlFor="join-code">
                     Invite Code *
                   </label>
                   <input
                     id="join-code"
-                    className="input onboarding-code-input"
+                    className={`${ui.input} !text-[20px] font-extrabold tracking-[4px] text-center !p-3.5`}
                     placeholder="e.g. GH-4821"
                     value={inviteCodeInput}
-                    onChange={e => setInviteCodeInput(e.target.value.toUpperCase())}
+                    onChange={(e) => setInviteCodeInput(e.target.value)}
                     autoFocus
                     required
                   />
-                  <p className="input-hint" style={{ textAlign: 'center' }}>
+                  <p className="text-[11px] text-sage-gray mt-1 text-center">
                     Codes look like <strong>GH-4821</strong> or a 32-character link token.
                   </p>
                 </div>
 
-                <div className="onboarding-actions">
-                  <button
-                    type="submit"
-                    className="btn btn--primary onboarding-submit-btn"
-                    disabled={submitting || !inviteCodeInput.trim()}
-                  >
-                    {submitting ? 'Joining flat...' : 'Join Household'}
-                  </button>
-                </div>
+                <button
+                  type="submit"
+                  className={`${ui.btnPrimary} w-full !p-3.5 !text-[14px] !font-bold !rounded-xl gap-2`}
+                  disabled={submitting || !inviteCodeInput.trim()}
+                >
+                  {submitting ? 'Joining flat...' : 'Join Household'}
+                </button>
               </form>
             </motion.div>
           )}
 
-          {/* ────────────────── STEP 3: CREATED SUCCESS / INVITE FLATMATES ────────────────── */}
           {mode === 'created_success' && createdResult && (
             <motion.div
               key="created_success"
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.3 }}
-              className="onboarding-card onboarding-card--success"
+              className="bg-card border border-border rounded-[20px] px-6 py-7 shadow-[0_4px_20px_rgba(36,59,54,0.04)] text-center"
             >
-              <div className="onboarding-header">
-                <div className="onboarding-success-icon">
+              <div className="mb-6">
+                <div className="w-14 h-14 rounded-full bg-success text-white flex items-center justify-center mx-auto mb-4 shadow-[0_4px_12px_rgba(111,143,114,0.3)]">
                   <Check size={28} />
                 </div>
-                <h1 className="onboarding-title">{createdResult.name} is ready!</h1>
-                <p className="onboarding-subtitle">
+                <h1 className="text-[22px] font-bold text-charcoal tracking-[-0.4px] leading-[1.25] mb-2">
+                  {createdResult.name} is ready!
+                </h1>
+                <p className="text-[13px] text-sage-gray leading-normal m-0">
                   You are the household Admin. Invite your flatmates using the code or QR below:
                 </p>
               </div>
 
-              {/* Invite Code & Share Box */}
-              <div className="onboarding-invite-box">
-                <div className="onboarding-code-badge">
-                  <span className="onboarding-code-label">Short Invite Code</span>
-                  <div className="onboarding-code-display">
-                    <span className="onboarding-code-value">{createdResult.inviteCode}</span>
+              <div className="bg-ivory border border-border rounded-2xl px-4 py-5 flex flex-col gap-4 items-center">
+                <div className="w-full">
+                  <span className="text-[11px] font-bold uppercase text-sage-gray tracking-[0.5px] block mb-1.5">
+                    Short Invite Code
+                  </span>
+                  <div className="flex items-center justify-between bg-card border border-border rounded-[10px] px-3 py-2 gap-2">
+                    <span className="text-[18px] font-extrabold tracking-[3px] text-charcoal flex-1 text-center">
+                      {createdResult.inviteCode}
+                    </span>
                     <button
-                      className="btn btn--secondary btn--sm"
+                      type="button"
+                      className={`${ui.btnSecondary} ${ui.btnSm}`}
                       onClick={() => handleCopyCode(createdResult.inviteCode)}
                     >
                       {copiedCode ? <Check size={13} /> : <Copy size={13} />}
@@ -413,21 +422,22 @@ export default function Onboarding() {
                   </div>
                 </div>
 
-                {/* QR Code */}
                 {qrCodeDataUrl && (
-                  <div className="onboarding-qr-wrap">
-                    <img 
-                      src={qrCodeDataUrl} 
-                      alt="Household Invite QR Code" 
-                      className="onboarding-qr-image" 
+                  <div className="flex flex-col items-center bg-white p-3 rounded-[14px] border border-border shadow-[0_2px_8px_rgba(36,59,54,0.04)]">
+                    <img
+                      src={qrCodeDataUrl}
+                      alt="Household Invite QR Code"
+                      className="w-[180px] h-[180px] block rounded-lg"
                     />
-                    <p className="onboarding-qr-hint">Scan with phone camera to join</p>
+                    <p className="text-[11px] font-semibold text-sage-gray mt-1.5 m-0">
+                      Scan with phone camera to join
+                    </p>
                   </div>
                 )}
 
-                {/* Copy Link Button */}
                 <button
-                  className="btn btn--secondary onboarding-copy-link-btn"
+                  type="button"
+                  className={`${ui.btnSecondary} w-full !p-2.5 !text-[13px] !font-semibold`}
                   onClick={() => handleCopyLink(createdResult.shareUrl)}
                 >
                   <Share2 size={14} />
@@ -435,9 +445,10 @@ export default function Onboarding() {
                 </button>
               </div>
 
-              <div className="onboarding-actions" style={{ marginTop: 24 }}>
+              <div className="mt-6">
                 <button
-                  className="btn btn--primary onboarding-submit-btn"
+                  type="button"
+                  className={`${ui.btnPrimary} w-full !p-3.5 !text-[14px] !font-bold !rounded-xl gap-2`}
                   onClick={() => navigate('/')}
                 >
                   Go to Dashboard <ArrowRight size={16} />

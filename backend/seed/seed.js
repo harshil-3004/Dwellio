@@ -16,12 +16,15 @@ dotenv.config();
 import User from '../src/models/User.js';
 import Household from '../src/models/Household.js';
 import Expense from '../src/models/Expense.js';
+import Settlement from '../src/models/Settlement.js';
+import RecurringExpense from '../src/models/RecurringExpense.js';
 import Chore from '../src/models/Chore.js';
 import Bill from '../src/models/Bill.js';
 import ShoppingItem from '../src/models/ShoppingItem.js';
 import Activity from '../src/models/Activity.js';
 import Announcement from '../src/models/Announcement.js';
 import Notification from '../src/models/Notification.js';
+import { calculateEqualSplitPaise } from '../src/services/balance.service.js';
 
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/dwellio';
 
@@ -38,6 +41,8 @@ async function seed() {
     User.deleteMany({}),
     Household.deleteMany({}),
     Expense.deleteMany({}),
+    Settlement.deleteMany({}),
+    RecurringExpense.deleteMany({}),
     Chore.deleteMany({}),
     Bill.deleteMany({}),
     ShoppingItem.deleteMany({}),
@@ -87,14 +92,24 @@ async function seed() {
   console.log(`🏠 Created household: ${household.name}`);
 
   // ─── Create Expenses ───────────────────────────────
-  const expenses = await Expense.create([
-    { title: 'Groceries', payer: aarav._id, amount: 1240, date: '2026-09-12', time: '7:42 PM', settled: false, splitType: 'equal', participants: allIds, household: household._id },
-    { title: 'Electricity', payer: dev._id, amount: 2340, date: '2026-09-11', time: '9:15 AM', settled: false, splitType: 'equal', participants: allIds, household: household._id },
-    { title: 'Internet', payer: harshil._id, amount: 999, date: '2026-09-08', time: '3:00 PM', settled: false, splitType: 'equal', participants: allIds, household: household._id },
-    { title: 'Cleaning supplies', payer: riya._id, amount: 640, date: '2026-09-06', time: '6:30 PM', settled: true, splitType: 'equal', participants: [riya._id, harshil._id, aarav._id], household: household._id },
-    { title: 'Dinner out', payer: aarav._id, amount: 2800, date: '2026-09-04', time: '9:00 PM', settled: true, splitType: 'equal', participants: allIds, household: household._id },
-    { title: 'Kitchen utensils', payer: harshil._id, amount: 1450, date: '2026-09-02', time: '2:15 PM', settled: true, splitType: 'equal', participants: allIds, household: household._id },
-  ]);
+  const rawExpenses = [
+    { title: 'Groceries', payer: aarav._id, createdBy: aarav._id, amount: 1240, date: '2026-09-12', time: '7:42 PM', settled: false, splitType: 'equal', participants: allIds },
+    { title: 'Electricity', payer: dev._id, createdBy: dev._id, amount: 2340, date: '2026-09-11', time: '9:15 AM', settled: false, splitType: 'equal', participants: allIds },
+    { title: 'Internet', payer: harshil._id, createdBy: harshil._id, amount: 999, date: '2026-09-08', time: '3:00 PM', settled: false, splitType: 'equal', participants: allIds },
+    { title: 'Cleaning supplies', payer: riya._id, createdBy: riya._id, amount: 640, date: '2026-09-06', time: '6:30 PM', settled: true, splitType: 'equal', participants: [riya._id, harshil._id, aarav._id] },
+    { title: 'Dinner out', payer: aarav._id, createdBy: aarav._id, amount: 2800, date: '2026-09-04', time: '9:00 PM', settled: true, splitType: 'equal', participants: allIds },
+    { title: 'Kitchen utensils', payer: harshil._id, createdBy: harshil._id, amount: 1450, date: '2026-09-02', time: '2:15 PM', settled: true, splitType: 'equal', participants: allIds },
+  ].map((e) => {
+    const amountPaise = Math.round(e.amount * 100);
+    return {
+      ...e,
+      amountPaise,
+      shares: calculateEqualSplitPaise(amountPaise, e.participants),
+      status: 'active',
+      household: household._id,
+    };
+  });
+  const expenses = await Expense.create(rawExpenses);
   console.log(`💰 Created ${expenses.length} expenses`);
 
   // ─── Create Chores ─────────────────────────────────

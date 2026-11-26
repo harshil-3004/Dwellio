@@ -57,6 +57,23 @@ export function initSocket(httpServer) {
       console.log(`[Socket.IO] ${user.name} joined household:${user.household}`);
     }
 
+    // Re-sync household room membership after onboarding/joining/leaving without reconnecting
+    socket.on('household:sync', async () => {
+      try {
+        const freshUser = await User.findById(user._id).select('household');
+        for (const room of socket.rooms) {
+          if (room.startsWith('household:')) {
+            socket.leave(room);
+          }
+        }
+        if (freshUser?.household) {
+          socket.join(`household:${freshUser.household.toString()}`);
+        }
+      } catch {
+        // ignore room sync errors
+      }
+    });
+
     socket.on('disconnect', () => {
       console.log(`[Socket.IO] ${user.name} disconnected`);
     });
@@ -64,6 +81,22 @@ export function initSocket(httpServer) {
 
   console.log('[Socket.IO] Initialized');
   return io;
+}
+
+/**
+ * Sync all active sockets for a user to join a household room.
+ */
+export function joinUserHouseholdRoom(userId, householdId) {
+  if (!io || !userId || !householdId) return;
+  io.in(`user:${userId.toString()}`).socketsJoin(`household:${householdId.toString()}`);
+}
+
+/**
+ * Remove all active sockets for a user from a household room.
+ */
+export function leaveUserHouseholdRoom(userId, householdId) {
+  if (!io || !userId || !householdId) return;
+  io.in(`user:${userId.toString()}`).socketsLeave(`household:${householdId.toString()}`);
 }
 
 /**

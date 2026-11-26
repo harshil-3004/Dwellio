@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Eye, EyeOff, CheckCircle2, User, Mail, Lock, Sparkles } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import './Auth.css';
+import { ui } from '../utils/styles';
 
 export default function Signup() {
   const { signup, loading } = useAuth();
@@ -21,39 +21,21 @@ export default function Signup() {
 
   function validate() {
     const errs = {};
-
-    // Name validation
     const trimmedName = name.trim();
-    if (!trimmedName) {
-      errs.name = 'Please enter your name';
-    } else if (trimmedName.length < 2) {
-      errs.name = 'Name must be at least 2 characters';
-    } else if (trimmedName.length > 50) {
-      errs.name = 'Name cannot exceed 50 characters';
-    }
+    if (!trimmedName) errs.name = 'Please enter your name';
+    else if (trimmedName.length < 2) errs.name = 'Name must be at least 2 characters';
+    else if (trimmedName.length > 50) errs.name = 'Name cannot exceed 50 characters';
 
-    // Email validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     const trimmedEmail = email.trim();
-    if (!trimmedEmail) {
-      errs.email = 'Please enter your email address';
-    } else if (!emailRegex.test(trimmedEmail)) {
-      errs.email = 'Please enter a valid email address';
-    }
+    if (!trimmedEmail) errs.email = 'Please enter your email address';
+    else if (!emailRegex.test(trimmedEmail)) errs.email = 'Please enter a valid email address';
 
-    // Password validation (min 8 characters)
-    if (!password) {
-      errs.password = 'Please create a password';
-    } else if (password.length < 8) {
-      errs.password = 'Password must be at least 8 characters';
-    }
+    if (!password) errs.password = 'Please create a password';
+    else if (password.length < 8) errs.password = 'Password must be at least 8 characters';
 
-    // Confirm password validation
-    if (!confirmPassword) {
-      errs.confirmPassword = 'Please confirm your password';
-    } else if (password !== confirmPassword) {
-      errs.confirmPassword = 'Passwords do not match';
-    }
+    if (!confirmPassword) errs.confirmPassword = 'Please confirm your password';
+    else if (password !== confirmPassword) errs.confirmPassword = 'Passwords do not match';
 
     setErrors(errs);
     return Object.keys(errs).length === 0;
@@ -62,13 +44,10 @@ export default function Signup() {
   async function handleSubmit(e) {
     e.preventDefault();
     setServerError('');
-
     if (!validate()) return;
 
     try {
-      // Basic registration: full name, email (normalized), password
       await signup(name.trim(), email.trim().toLowerCase(), password);
-      // Flow requirement: after registration, take user to dedicated Household Onboarding
       navigate(codeParam ? `/onboarding?code=${codeParam}` : '/onboarding');
     } catch (err) {
       setServerError(err.message || 'Failed to create account. Please try again.');
@@ -76,20 +55,20 @@ export default function Signup() {
   }
 
   return (
-    <div className="auth-page">
+    <div className="min-h-screen min-h-dvh flex items-center justify-center p-6 bg-background">
       <motion.div
-        className="auth-container"
+        className="w-full max-w-[380px]"
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3 }}
       >
-        <div className="auth-logo">dwellio</div>
-        <h1 className="auth-title">Create your account</h1>
-        <p className="auth-subtitle">Join Dwellio to manage your shared home</p>
+        <div className="text-[24px] font-extrabold text-forest tracking-[-0.5px] mb-7">dwellio</div>
+        <h1 className="text-[22px] font-extrabold text-charcoal mb-1.5">Create your account</h1>
+        <p className="text-[14px] text-sage-gray mb-7">Join Dwellio to manage your shared home</p>
 
         {serverError && (
-          <motion.div 
-            className="auth-error"
+          <motion.div
+            className="px-3.5 py-2.5 rounded-[10px] bg-danger/10 text-danger text-[13px] font-medium mb-3.5"
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
           >
@@ -97,122 +76,109 @@ export default function Signup() {
           </motion.div>
         )}
 
-        <form onSubmit={handleSubmit} className="auth-form" noValidate>
-          {/* Full Name */}
-          <div className="form-group">
-            <label className="input-label" htmlFor="signup-name">
+        <form onSubmit={handleSubmit} className="flex flex-col" noValidate>
+          <div className={ui.formGroup}>
+            <label className={ui.label} htmlFor="signup-name">
               Full Name *
             </label>
-            <div style={{ position: 'relative' }}>
-              <input
-                id="signup-name"
-                className={`input ${errors.name ? 'input--error' : ''}`}
-                placeholder="e.g. Harshil Sharma"
-                value={name}
-                onChange={e => {
-                  setName(e.target.value);
-                  if (errors.name) setErrors(prev => ({ ...prev, name: null }));
-                }}
-                autoFocus
-              />
-            </div>
-            {errors.name && <p className="input-error" style={{ color: 'var(--terracotta)', fontSize: 11, marginTop: 4 }}>{errors.name}</p>}
+            <input
+              id="signup-name"
+              className={`${ui.input} ${errors.name ? ui.inputErrorBorder : ''}`}
+              placeholder="e.g. Harshil Sharma"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (errors.name) setErrors((prev) => ({ ...prev, name: null }));
+              }}
+              autoFocus
+            />
+            {errors.name && <p className="text-terracotta text-[11px] mt-1">{errors.name}</p>}
           </div>
 
-          {/* Email */}
-          <div className="form-group">
-            <label className="input-label" htmlFor="signup-email">
+          <div className={ui.formGroup}>
+            <label className={ui.label} htmlFor="signup-email">
               Email *
             </label>
             <input
               id="signup-email"
               type="email"
-              className={`input ${errors.email ? 'input--error' : ''}`}
+              className={`${ui.input} ${errors.email ? ui.inputErrorBorder : ''}`}
               placeholder="you@email.com"
               value={email}
-              onChange={e => {
+              onChange={(e) => {
                 setEmail(e.target.value);
-                if (errors.email) setErrors(prev => ({ ...prev, email: null }));
+                if (errors.email) setErrors((prev) => ({ ...prev, email: null }));
               }}
               autoComplete="email"
             />
-            {errors.email && <p className="input-error" style={{ color: 'var(--terracotta)', fontSize: 11, marginTop: 4 }}>{errors.email}</p>}
+            {errors.email && <p className="text-terracotta text-[11px] mt-1">{errors.email}</p>}
           </div>
 
-          {/* Password */}
-          <div className="form-group">
-            <label className="input-label" htmlFor="signup-password">
+          <div className={ui.formGroup}>
+            <label className={ui.label} htmlFor="signup-password">
               Password *
             </label>
-            <div style={{ position: 'relative' }}>
+            <div className="relative">
               <input
                 id="signup-password"
                 type={showPassword ? 'text' : 'password'}
-                className={`input ${errors.password ? 'input--error' : ''}`}
+                className={`${ui.input} !pr-10 ${errors.password ? ui.inputErrorBorder : ''}`}
                 placeholder="At least 8 characters"
                 value={password}
-                onChange={e => {
+                onChange={(e) => {
                   setPassword(e.target.value);
-                  if (errors.password) setErrors(prev => ({ ...prev, password: null }));
+                  if (errors.password) setErrors((prev) => ({ ...prev, password: null }));
                 }}
                 autoComplete="new-password"
-                style={{ paddingRight: 40 }}
               />
               <button
                 type="button"
-                onClick={() => setShowPassword(p => !p)}
-                style={{
-                  position: 'absolute',
-                  right: 12,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  background: 'none',
-                  border: 'none',
-                  color: 'var(--sage-gray)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                }}
+                onClick={() => setShowPassword((p) => !p)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-sage-gray flex items-center"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
                 {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
-            {errors.password && <p className="input-error" style={{ color: 'var(--terracotta)', fontSize: 11, marginTop: 4 }}>{errors.password}</p>}
+            {errors.password && <p className="text-terracotta text-[11px] mt-1">{errors.password}</p>}
           </div>
 
-          {/* Confirm Password */}
-          <div className="form-group">
-            <label className="input-label" htmlFor="signup-confirm-password">
+          <div className={ui.formGroup}>
+            <label className={ui.label} htmlFor="signup-confirm-password">
               Confirm Password *
             </label>
             <input
               id="signup-confirm-password"
               type={showPassword ? 'text' : 'password'}
-              className={`input ${errors.confirmPassword ? 'input--error' : ''}`}
+              className={`${ui.input} ${errors.confirmPassword ? ui.inputErrorBorder : ''}`}
               placeholder="Re-enter your password"
               value={confirmPassword}
-              onChange={e => {
+              onChange={(e) => {
                 setConfirmPassword(e.target.value);
-                if (errors.confirmPassword) setErrors(prev => ({ ...prev, confirmPassword: null }));
+                if (errors.confirmPassword) setErrors((prev) => ({ ...prev, confirmPassword: null }));
               }}
               autoComplete="new-password"
             />
-            {errors.confirmPassword && <p className="input-error" style={{ color: 'var(--terracotta)', fontSize: 11, marginTop: 4 }}>{errors.confirmPassword}</p>}
+            {errors.confirmPassword && <p className="text-terracotta text-[11px] mt-1">{errors.confirmPassword}</p>}
           </div>
 
           <button
             type="submit"
-            className="btn btn--primary auth-submit"
+            className={`${ui.btnPrimary} w-full !py-3 !text-[14px] mt-1.5`}
             disabled={loading}
-            style={{ marginTop: 6 }}
           >
             {loading ? 'Creating account...' : 'Create account'}
           </button>
         </form>
 
-        <p className="auth-footer">
-          Already have an account? <Link to="/login" className="auth-link">Sign in</Link>
+        <p className="text-[13px] text-sage-gray text-center mt-6">
+          Already have an account?{' '}
+          <Link
+            to={codeParam ? `/login?code=${encodeURIComponent(codeParam)}` : '/login'}
+            className="text-forest font-semibold hover:underline"
+          >
+            Sign in
+          </Link>
         </p>
       </motion.div>
     </div>

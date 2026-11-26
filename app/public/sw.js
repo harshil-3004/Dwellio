@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dwellio-v8';
+const CACHE_NAME = 'dwellio-v9';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -76,7 +76,7 @@ self.addEventListener('fetch', (event) => {
           }
           const cached = await caches.match('/index.html');
           return cached || networkResponse;
-        } catch (err) {
+        } catch {
           const cached = await caches.match('/index.html');
           if (cached) return cached;
           return new Response('Offline', { status: 503, statusText: 'Offline' });
@@ -100,7 +100,7 @@ self.addEventListener('fetch', (event) => {
           }
           return networkResponse;
         })
-        .catch(() => cachedResponse);
+        .catch(() => cachedResponse || new Response('', { status: 503, statusText: 'Offline' }));
     })
   );
 });
@@ -139,19 +139,20 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const urlToOpen = (event.notification.data && event.notification.data.url) || '/';
+  const targetUrl = new URL(urlToOpen, self.location.origin).href;
 
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clientList) => {
       for (const client of clientList) {
         if (client.url.includes(self.location.origin) && 'focus' in client) {
-          if ('navigate' in client) {
-            client.navigate(urlToOpen);
+          if ('navigate' in client && client.url !== targetUrl) {
+            await client.navigate(targetUrl).catch(() => {});
           }
           return client.focus();
         }
       }
       if (self.clients.openWindow) {
-        return self.clients.openWindow(urlToOpen);
+        return self.clients.openWindow(targetUrl);
       }
     })
   );

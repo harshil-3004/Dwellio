@@ -1,40 +1,72 @@
 import { Router } from 'express';
-import { body } from 'express-validator';
-import validate from '../middleware/validate.js';
+import { body, param } from 'express-validator';
+import validate, { validateObjectId } from '../middleware/validate.js';
 import auth from '../middleware/auth.js';
+import { createRateLimiter } from '../middleware/rateLimit.js';
 import * as ctrl from '../controllers/household.controller.js';
 
 const router = Router();
+
+const inviteLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 25,
+  message: 'Too many invite attempts. Please wait a few minutes and try again.',
+});
+
+const validateHouseholdParam = [
+  param('id')
+    .custom((val) => val === 'current' || /^[0-9a-fA-F]{24}$/.test(val))
+    .withMessage('Invalid household identifier.'),
+  validate,
+];
 
 // All household routes require authentication
 router.use(auth);
 
 router.post(
   '/',
-  [body('name').trim().notEmpty().withMessage('Household name is required')],
+  [
+    body('name').isString().trim().notEmpty().withMessage('Household name is required').isLength({ max: 80 }).withMessage('Name too long'),
+    body('shortName').optional().isString().trim().isLength({ max: 5 }).withMessage('Short name max 5 characters'),
+    body('location').optional().isString().trim().isLength({ max: 120 }),
+    body('address').optional().isString().trim().isLength({ max: 250 }),
+  ],
   validate,
   ctrl.create
 );
 
 router.get('/current', ctrl.getCurrent);
 
-router.put('/:id', ctrl.update);
+router.put(
+  '/:id',
+  validateHouseholdParam,
+  [
+    body('name').optional().isString().trim().notEmpty().withMessage('Household name cannot be empty').isLength({ max: 80 }),
+    body('shortName').optional().isString().trim().isLength({ max: 5 }),
+    body('location').optional().isString().trim().isLength({ max: 120 }),
+    body('address').optional().isString().trim().isLength({ max: 250 }),
+    body('houseRules').optional().isArray(),
+  ],
+  validate,
+  ctrl.update
+);
 
-router.post('/:id/invite', ctrl.generateInvite);
+router.post('/:id/invite', validateHouseholdParam, ctrl.generateInvite);
 
 router.post(
   '/join',
-  [body('inviteCode').trim().notEmpty().withMessage('Invite code is required')],
+  inviteLimiter,
+  [body('inviteCode').isString().trim().notEmpty().withMessage('Invite code is required')],
   validate,
   ctrl.join
 );
 
-router.delete('/:id/members/:userId', ctrl.removeMember);
+router.delete('/:id/members/:userId', validateHouseholdParam, validateObjectId('userId'), ctrl.removeMember);
 
 // Balance & Settlement routes
-router.get('/:id/balances', ctrl.getBalances);
-router.get('/:id/settlement-plan', ctrl.getSettlementPlan);
-router.post('/:id/smart-settle', ctrl.executeSmartSettle);
-router.patch('/:id/smart-settlement-toggle', ctrl.toggleSmartSettlement);
+router.get('/:id/balances', validateHouseholdParam, ctrl.getBalances);
+router.get('/:id/settlement-plan', validateHouseholdParam, ctrl.getSettlementPlan);
+router.post('/:id/smart-settle', validateHouseholdParam, ctrl.executeSmartSettle);
+router.patch('/:id/smart-settlement-toggle', validateHouseholdParam, ctrl.toggleSmartSettlement);
 
 export default router;

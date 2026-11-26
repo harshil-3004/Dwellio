@@ -1,22 +1,40 @@
 import { getMemberColor } from '../../utils/constants';
-import './Avatar.css';
+
+const SIZE_CLASSES = {
+  xs: 'w-6 h-6 text-[9px]',
+  sm: 'w-8 h-8 text-[11px]',
+  md: 'w-10 h-10 text-[13px]',
+  lg: 'w-14 h-14 text-[18px]',
+  xl: 'w-[72px] h-[72px] text-[22px]',
+};
 
 export default function Avatar({ name, size = 'sm', color, className = '' }) {
-  const initials = name
-    .split(' ')
-    .map(n => n[0])
-    .join('')
-    .toUpperCase()
-    .slice(0, 2);
+  const safeName =
+    typeof name === 'string' && name.trim()
+      ? name.trim()
+      : typeof name === 'object' && name?.name
+      ? String(name.name).trim()
+      : 'Roommate';
 
-  const bg = color || getMemberColor(name);
+  const initials =
+    safeName
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((n) => n[0])
+      .join('')
+      .toUpperCase()
+      .slice(0, 2) || '?';
+
+  const bg = color || getMemberColor(safeName);
 
   return (
     <div
-      className={`avatar avatar--${size} ${className}`}
+      className={`rounded-full flex items-center justify-center font-semibold shrink-0 text-ivory leading-none ${
+        SIZE_CLASSES[size] || SIZE_CLASSES.sm
+      } ${className}`}
       style={{ background: bg }}
-      title={name}
-      aria-label={name}
+      title={safeName}
+      aria-label={safeName}
     >
       {initials}
     </div>

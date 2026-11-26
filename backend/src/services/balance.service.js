@@ -151,6 +151,43 @@ export async function getHouseholdDebtGraph(householdId) {
     status: { $ne: 'deleted' },
   });
 
+  // Ensure any non-member / former-member user IDs referenced in active ledger entries are included
+  const extraUserIds = new Set();
+  for (const exp of expenses) {
+    if (exp.payer) extraUserIds.add(exp.payer.toString());
+    for (const s of exp.shares || []) {
+      if (s.user) extraUserIds.add(s.user.toString());
+    }
+    for (const p of exp.participants || []) {
+      if (p) extraUserIds.add(p.toString());
+    }
+  }
+  for (const st of settlements) {
+    if (st.from) extraUserIds.add(st.from.toString());
+    if (st.to) extraUserIds.add(st.to.toString());
+  }
+
+  const missingIds = Array.from(extraUserIds).filter((id) => !memberMap.has(id));
+  if (missingIds.length > 0) {
+    const extraUsers = await User.find({ _id: { $in: missingIds } }).select('_id name avatar color');
+    const foundSet = new Set();
+    extraUsers.forEach((u) => {
+      const id = u._id.toString();
+      foundSet.add(id);
+      memberMap.set(id, {
+        id,
+        name: u.name,
+        avatar: u.avatar,
+        color: u.color,
+      });
+    });
+    for (const id of missingIds) {
+      if (!foundSet.has(id)) {
+        memberMap.set(id, { id, name: 'Former Member', avatar: null, color: '#7C817B' });
+      }
+    }
+  }
+
   // grossDebt[debtorId][creditorId] = amount in paise that debtorId owes creditorId
   const grossDebt = new Map();
 

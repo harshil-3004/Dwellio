@@ -88,7 +88,9 @@ export async function recordSettlement({
 
   const fromUser = await User.findById(fromId);
   const toUser = await User.findById(toId);
-  const creatorUser = await User.findById(createdById);
+  if (!fromUser || !toUser) {
+    throw new AppError('Payer or recipient account was not found.', 404);
+  }
 
   // Create the settlement record
   const settlement = await Settlement.create({
@@ -169,30 +171,46 @@ export async function getSettlements(householdId) {
 }
 
 /**
- * Soft delete/revert a settlement.
+ * Soft delete/revert a settlement (restricted to involved parties, creator, or Admin).
  */
 export async function deleteSettlement(settlementId, userId, householdId, emitSocket) {
-  const settlement = await Settlement.findOneAndUpdate(
-    { _id: settlementId, household: householdId, status: { $ne: 'deleted' } },
-    {
-      status: 'deleted',
-      deletedAt: new Date(),
-      deletedBy: userId,
-    },
-    { new: true }
-  )
-    .populate('from', 'name')
-    .populate('to', 'name');
+  const existing = await Settlement.findOne({
+    _id: settlementId,
+    household: householdId,
+    status: { $ne: 'deleted' },
+  });
 
-  if (!settlement) {
+  if (!existing) {
     throw new AppError('Settlement not found or already deleted.', 404);
   }
 
   const actor = await User.findById(userId);
+  if (!actor) throw new AppError('User not found.', 404);
+
+  const userIdStr = userId.toString();
+  const isAuthorized =
+    actor.role === 'Admin' ||
+    existing.createdBy?.toString() === userIdStr ||
+    existing.from?.toString() === userIdStr ||
+    existing.to?.toString() === userIdStr;
+
+  if (!isAuthorized) {
+    throw new AppError('Only involved members, the creator, or a household admin can delete this settlement.', 403);
+  }
+
+  existing.status = 'deleted';
+  existing.deletedAt = new Date();
+  existing.deletedBy = userId;
+  await existing.save();
+
+  const settlement = await Settlement.findById(existing._id)
+    .populate('from', 'name')
+    .populate('to', 'name');
+
   const formattedAmount = `₹${(settlement.amountPaise / 100).toLocaleString('en-IN')}`;
 
   await createActivity({
-    text: `${actor?.name || 'Someone'} deleted settlement of ${formattedAmount} between ${settlement.from?.name} and ${settlement.to?.name}`,
+    text: `${actor?.name || 'Someone'} deleted settlement of ${formattedAmount} between ${settlement.from?.name || 'Member'} and ${settlement.to?.name || 'Member'}`,
     actorId: userId,
     type: 'settlement',
     householdId,
@@ -207,7 +225,7 @@ export async function deleteSettlement(settlementId, userId, householdId, emitSo
 }
 
 /**
- * Execute multiple confirmed smart settlements in sequence.
+ * Execute multiple confirmed smart settlements in sequence with rollback on partial failure.
  */
 export async function executeSmartSettlementPlan({
   householdId,
@@ -222,22 +240,37 @@ export async function executeSmartSettlementPlan({
   }
 
   const createdSettlements = [];
-  for (const tx of transactions) {
-    const fromId = tx.from?.id || tx.fromId || tx.from;
-    const toId = tx.to?.id || tx.toId || tx.to;
-    const amountPaise = tx.amountPaise || Math.round((tx.amount || 0) * 100);
+  try {
+    for (const tx of transactions) {
+      const fromId = tx.from?.id || tx.fromId || tx.from;
+      const toId = tx.to?.id || tx.toId || tx.to;
+      const amountPaise = tx.amountPaise || Math.round((tx.amount || 0) * 100);
 
-    const st = await recordSettlement({
-      fromId,
-      toId,
-      amountPaise,
-      paymentMethod: tx.paymentMethod || paymentMethod,
-      note: tx.note || note,
-      householdId,
-      createdById,
-      emitSocket,
-    });
-    createdSettlements.push(st);
+      const st = await recordSettlement({
+        fromId,
+        toId,
+        amountPaise,
+        paymentMethod: tx.paymentMethod || paymentMethod,
+        note: tx.note || note,
+        householdId,
+        createdById,
+        emitSocket,
+      });
+      createdSettlements.push(st);
+    }
+  } catch (err) {
+    // Roll back already-created batch settlements if a subsequent item fails
+    if (createdSettlements.length > 0) {
+      const idsToRollback = createdSettlements.map((s) => s.id || s._id);
+      await Settlement.updateMany(
+        { _id: { $in: idsToRollback } },
+        { status: 'deleted', deletedAt: new Date(), deletedBy: createdById }
+      );
+      if (emitSocket) {
+        emitSocket(householdId.toString(), 'balance:updated', { householdId }, { room: true });
+      }
+    }
+    throw err;
   }
 
   return createdSettlements;

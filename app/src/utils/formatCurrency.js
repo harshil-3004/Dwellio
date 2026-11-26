@@ -1,13 +1,15 @@
 export function formatCurrency(amount) {
-  return `₹${Math.abs(amount).toLocaleString('en-IN')}`;
+  const num = Number(amount) || 0;
+  return `₹${Math.abs(num).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 }
 
 export function formatCurrencyShort(amount) {
-  if (Math.abs(amount) >= 100000) {
-    return `₹${(amount / 100000).toFixed(1)}L`;
+  const num = Number(amount) || 0;
+  if (Math.abs(num) >= 100000) {
+    return `₹${(num / 100000).toFixed(1)}L`;
   }
-  if (Math.abs(amount) >= 1000) {
-    return `₹${(amount / 1000).toFixed(1)}K`;
+  if (Math.abs(num) >= 1000) {
+    return `₹${(num / 1000).toFixed(1)}K`;
   }
-  return `₹${amount.toLocaleString('en-IN')}`;
+  return `₹${num.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 }

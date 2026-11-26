@@ -5,13 +5,17 @@ import AppError from '../utils/AppError.js';
 import { createActivity } from './activity.service.js';
 import { fanOutNotification } from './notification.service.js';
 
+const CHORE_POPULATE = [
+  { path: 'assignee', select: 'name color avatar' },
+  { path: 'creator', select: 'name' },
+];
+
 /**
  * Get all chores for a household.
  */
 export async function getChores(householdId) {
   const chores = await Chore.find({ household: householdId })
-    .populate('assignee', 'name color avatar')
-    .populate('creator', 'name')
+    .populate(CHORE_POPULATE)
     .sort({ createdAt: -1 });
 
   return chores.map(formatChoreForFrontend);
@@ -21,14 +25,23 @@ export async function getChores(householdId) {
  * Add a new chore and notify.
  */
 export async function addChore({ label, assigneeId, section, dueDate, creatorId, householdId, emitSocket }) {
+  const household = await Household.findById(householdId);
+  if (!household) throw new AppError('Household not found.', 404);
+
+  const memberIds = household.members.map((m) => m.toString());
+  const resolvedAssigneeId = (assigneeId || creatorId).toString();
+  if (!memberIds.includes(resolvedAssigneeId)) {
+    throw new AppError('Assignee must be a member of this household.', 400);
+  }
+
   const creator = await User.findById(creatorId);
-  const assignee = await User.findById(assigneeId);
+  const assignee = await User.findById(resolvedAssigneeId);
   if (!creator) throw new AppError('Creator not found.', 404);
   if (!assignee) throw new AppError('Assignee not found.', 404);
 
   const chore = await Chore.create({
-    label,
-    assignee: assigneeId,
+    label: label.trim(),
+    assignee: resolvedAssigneeId,
     creator: creatorId,
     section: section || 'today',
     dueDate: dueDate || new Date().toISOString().split('T')[0],
@@ -36,35 +49,32 @@ export async function addChore({ label, assigneeId, section, dueDate, creatorId,
   });
 
   await createActivity({
-    text: `${creator.name} added chore "${label}"`,
+    text: `${creator.name} added chore "${chore.label}"`,
     actorId: creatorId,
     type: 'chore',
     householdId,
   });
 
-  const isDirectAssignment = assigneeId.toString() !== creatorId.toString();
+  const isDirectAssignment = resolvedAssigneeId !== creatorId.toString();
 
   if (isDirectAssignment) {
-    // Notify the specific assignee
     await fanOutNotification({
       actorId: creatorId,
       actorName: creator.name,
       householdId,
       type: 'chore',
       title: `🧹 ${creator.name} assigned you a chore`,
-      message: `${label} · Scheduled for today`,
+      message: `${chore.label} · Scheduled for ${chore.dueDate || 'today'}`,
       entityId: chore._id.toString(),
       entityType: 'chore',
       actionUrl: '/chores',
-      targetRecipientIds: [assigneeId],
-      metadata: { label, assignee: assignee.name },
+      targetRecipientIds: [resolvedAssigneeId],
+      metadata: { label: chore.label, assignee: assignee.name },
       emitSocket,
     });
 
-    // Notify remaining flatmates
-    const household = await Household.findById(householdId);
     const otherMembers = household.members.filter(
-      (m) => m.toString() !== creatorId.toString() && m.toString() !== assigneeId.toString()
+      (m) => m.toString() !== creatorId.toString() && m.toString() !== resolvedAssigneeId
     );
     if (otherMembers.length > 0) {
       await fanOutNotification({
@@ -73,12 +83,12 @@ export async function addChore({ label, assigneeId, section, dueDate, creatorId,
         householdId,
         type: 'chore',
         title: `🧹 ${creator.name} created a chore`,
-        message: `${label} · Assigned to ${assignee.name}`,
+        message: `${chore.label} · Assigned to ${assignee.name}`,
         entityId: chore._id.toString(),
         entityType: 'chore',
         actionUrl: '/chores',
         targetRecipientIds: otherMembers,
-        metadata: { label, assignee: assignee.name },
+        metadata: { label: chore.label, assignee: assignee.name },
         emitSocket,
       });
     }
@@ -89,34 +99,30 @@ export async function addChore({ label, assigneeId, section, dueDate, creatorId,
       householdId,
       type: 'chore',
       title: `🧹 ${creator.name} created a chore`,
-      message: `${label} · Added to flat chores list`,
+      message: `${chore.label} · Added to flat chores list`,
       entityId: chore._id.toString(),
       entityType: 'chore',
       actionUrl: '/chores',
-      metadata: { label },
+      metadata: { label: chore.label },
       emitSocket,
     });
   }
 
+  const populated = await Chore.findById(chore._id).populate(CHORE_POPULATE);
+  const formatted = formatChoreForFrontend(populated);
+
   if (emitSocket) {
-    const populated = await Chore.findById(chore._id)
-      .populate('assignee', 'name color avatar')
-      .populate('creator', 'name');
-    emitSocket(householdId.toString(), 'chore:created', formatChoreForFrontend(populated), { room: true });
+    emitSocket(householdId.toString(), 'chore:created', formatted, { room: true });
   }
 
-  const populated = await Chore.findById(chore._id)
-    .populate('assignee', 'name color avatar')
-    .populate('creator', 'name');
-  return formatChoreForFrontend(populated);
+  return formatted;
 }
 
 /**
  * Toggle chore done/undone. Notifies on completion.
  */
 export async function toggleChore(choreId, userId, householdId, emitSocket) {
-  const chore = await Chore.findOne({ _id: choreId, household: householdId })
-    .populate('assignee', 'name');
+  const chore = await Chore.findOne({ _id: choreId, household: householdId });
   if (!chore) throw new AppError('Chore not found.', 404);
 
   const wasUndone = !chore.done;
@@ -149,22 +155,46 @@ export async function toggleChore(choreId, userId, householdId, emitSocket) {
     });
   }
 
+  const populated = await Chore.findById(chore._id).populate(CHORE_POPULATE);
+  const formatted = formatChoreForFrontend(populated);
+
   if (emitSocket) {
-    emitSocket(householdId.toString(), 'chore:toggled', { id: choreId, done: chore.done }, { room: true });
+    emitSocket(householdId.toString(), 'chore:toggled', formatted, { room: true });
   }
 
-  return chore;
+  return formatted;
 }
 
 /**
- * Delete a chore and notify.
+ * Delete a chore (creator, assignee, or Admin) and notify.
  */
 export async function deleteChore(choreId, userId, householdId, emitSocket) {
-  const chore = await Chore.findOneAndDelete({ _id: choreId, household: householdId });
-  if (!chore) throw new AppError('Chore not found.', 404);
+  const existing = await Chore.findOne({ _id: choreId, household: householdId });
+  if (!existing) throw new AppError('Chore not found.', 404);
 
   const actor = await User.findById(userId);
-  const actorName = actor?.name || 'Someone';
+  if (!actor) throw new AppError('User not found.', 404);
+
+  const userIdStr = userId.toString();
+  const isAuthorized =
+    actor.role === 'Admin' ||
+    existing.creator?.toString() === userIdStr ||
+    existing.assignee?.toString() === userIdStr;
+
+  if (!isAuthorized) {
+    throw new AppError('Only the chore creator, assignee, or a household admin can delete this chore.', 403);
+  }
+
+  await Chore.deleteOne({ _id: choreId, household: householdId });
+
+  const actorName = actor.name || 'Someone';
+
+  await createActivity({
+    text: `${actorName} deleted chore "${existing.label}"`,
+    actorId: userId,
+    type: 'chore',
+    householdId,
+  });
 
   await fanOutNotification({
     actorId: userId,
@@ -172,7 +202,7 @@ export async function deleteChore(choreId, userId, householdId, emitSocket) {
     householdId,
     type: 'chore',
     title: `🧹 ${actorName} removed a chore`,
-    message: `"${chore.label}" was deleted from chore rotation.`,
+    message: `"${existing.label}" was deleted from chore rotation.`,
     entityType: 'chore',
     actionUrl: '/chores',
     emitSocket,

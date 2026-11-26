@@ -3,36 +3,57 @@ import User from '../models/User.js';
 import AppError from '../utils/AppError.js';
 import { createActivity } from './activity.service.js';
 import { fanOutNotification } from './notification.service.js';
+import { joinUserHouseholdRoom, leaveUserHouseholdRoom } from '../socket/index.js';
+
+function sanitizeShortName(rawShort, fallbackName) {
+  const source = (rawShort || fallbackName || 'FL').toString().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return source.slice(0, 5) || 'FL';
+}
 
 /**
  * Create a new household and set the creator as Admin.
  */
 export async function createHousehold(userId, data) {
   const user = await User.findById(userId);
+  if (!user) throw new AppError('User not found.', 404);
   if (user.household) {
     throw new AppError('You are already a member of a household. Leave it first.', 400);
   }
 
+  const trimmedName = (data.name || '').trim();
+  const shortName = sanitizeShortName(data.shortName, trimmedName.substring(0, 3));
+
   const household = new Household({
-    name: data.name,
-    shortName: data.shortName?.toUpperCase() || data.name.substring(0, 2).toUpperCase(),
-    location: data.location || '',
-    address: data.address || '',
-    wifi: data.wifi || {},
-    security: data.security || {},
-    houseRules: data.houseRules || [],
+    name: trimmedName,
+    shortName,
+    location: typeof data.location === 'string' ? data.location.trim() : '',
+    address: typeof data.address === 'string' ? data.address.trim() : '',
+    wifi: data.wifi && typeof data.wifi === 'object'
+      ? { name: String(data.wifi.name || ''), password: String(data.wifi.password || '') }
+      : {},
+    security: data.security && typeof data.security === 'object'
+      ? { gateCode: String(data.security.gateCode || ''), note: String(data.security.note || '') }
+      : {},
+    houseRules: Array.isArray(data.houseRules)
+      ? data.houseRules.map((r) => String(r).trim()).filter(Boolean)
+      : [],
     members: [userId],
   });
 
   household.generateInviteCode();
   await household.save();
 
-  // Set user as Admin and link to household
   user.household = household._id;
   user.role = 'Admin';
   await user.save();
 
-  return household.toJSON();
+  joinUserHouseholdRoom(userId, household._id);
+
+  const populated = await Household.findById(household._id).populate(
+    'members',
+    'name email role color avatar joined'
+  );
+  return populated.toJSON();
 }
 
 /**
@@ -58,7 +79,7 @@ export async function getCurrentHousehold(userId) {
 /**
  * Update household details (Admin only).
  */
-export async function updateHousehold(householdId, userId, data) {
+export async function updateHousehold(householdId, userId, data, emitSocket) {
   const user = await User.findById(userId);
   if (!user?.household?.equals(householdId)) {
     throw new AppError('You are not a member of this household.', 403);
@@ -67,10 +88,33 @@ export async function updateHousehold(householdId, userId, data) {
     throw new AppError('Only admins can update household details.', 403);
   }
 
-  const allowed = ['name', 'shortName', 'location', 'address', 'wifi', 'security', 'houseRules'];
   const updates = {};
-  for (const key of allowed) {
-    if (data[key] !== undefined) updates[key] = data[key];
+  if (typeof data.name === 'string' && data.name.trim()) {
+    updates.name = data.name.trim();
+  }
+  if (typeof data.shortName === 'string' && data.shortName.trim()) {
+    updates.shortName = sanitizeShortName(data.shortName, updates.name);
+  }
+  if (typeof data.location === 'string') {
+    updates.location = data.location.trim();
+  }
+  if (typeof data.address === 'string') {
+    updates.address = data.address.trim();
+  }
+  if (data.wifi && typeof data.wifi === 'object') {
+    updates.wifi = {
+      name: typeof data.wifi.name === 'string' ? data.wifi.name.trim() : '',
+      password: typeof data.wifi.password === 'string' ? data.wifi.password : '',
+    };
+  }
+  if (data.security && typeof data.security === 'object') {
+    updates.security = {
+      gateCode: typeof data.security.gateCode === 'string' ? data.security.gateCode.trim() : '',
+      note: typeof data.security.note === 'string' ? data.security.note.trim() : '',
+    };
+  }
+  if (Array.isArray(data.houseRules)) {
+    updates.houseRules = data.houseRules.map((r) => String(r).trim()).filter(Boolean);
   }
 
   const household = await Household.findByIdAndUpdate(householdId, updates, {
@@ -78,7 +122,17 @@ export async function updateHousehold(householdId, userId, data) {
     runValidators: true,
   }).populate('members', 'name email role color avatar joined');
 
-  return household.toJSON();
+  if (!household) {
+    throw new AppError('Household not found.', 404);
+  }
+
+  const formatted = household.toJSON();
+
+  if (emitSocket) {
+    emitSocket(householdId.toString(), 'household:updated', formatted, { room: true });
+  }
+
+  return formatted;
 }
 
 /**
@@ -94,6 +148,8 @@ export async function generateInviteCode(householdId, userId) {
   }
 
   const household = await Household.findById(householdId);
+  if (!household) throw new AppError('Household not found.', 404);
+
   const result = household.generateInviteCode();
   await household.save();
 
@@ -103,17 +159,22 @@ export async function generateInviteCode(householdId, userId) {
 /**
  * Join a household via invite code or token.
  */
-export async function joinHousehold(userId, inviteCode) {
+export async function joinHousehold(userId, inviteCode, emitSocket) {
   const user = await User.findById(userId);
+  if (!user) throw new AppError('User not found.', 404);
   if (user.household) {
     throw new AppError('You are already a member of a household. Leave it first.', 400);
   }
 
   const clean = (inviteCode || '').trim();
+  if (!clean) {
+    throw new AppError('Invite code is required.', 400);
+  }
+
   const household = await Household.findOne({
     $or: [
       { inviteCode: clean.toUpperCase() },
-      { inviteToken: clean }
+      { inviteToken: clean.toLowerCase() },
     ],
     inviteExpiresAt: { $gt: new Date() },
   });
@@ -122,7 +183,6 @@ export async function joinHousehold(userId, inviteCode) {
     throw new AppError('Invalid or expired invite code.', 400);
   }
 
-  // Add user to household if not already present
   if (!household.members.some((m) => m.equals(userId))) {
     household.members.push(userId);
     await household.save();
@@ -132,7 +192,8 @@ export async function joinHousehold(userId, inviteCode) {
   user.role = 'Member';
   await user.save();
 
-  // Create activity and fan out notification to other members
+  joinUserHouseholdRoom(userId, household._id);
+
   await createActivity({
     text: `${user.name} joined the flat`,
     actorId: userId,
@@ -148,41 +209,95 @@ export async function joinHousehold(userId, inviteCode) {
     title: `👋 ${user.name} joined the flat`,
     message: `Welcome ${user.name} to ${household.name}!`,
     actionUrl: '/people',
+    emitSocket,
   });
 
   const populated = await Household.findById(household._id).populate(
     'members',
     'name email role color avatar joined'
   );
+  const formatted = populated.toJSON();
 
-  return populated.toJSON();
+  if (emitSocket) {
+    emitSocket(
+      household._id.toString(),
+      'household:member_joined',
+      { members: formatted.members, memberName: user.name },
+      { room: true }
+    );
+  }
+
+  return formatted;
 }
 
 /**
- * Remove a member or leave household.
+ * Remove a member or leave household (handles Admin succession).
  */
-export async function removeMember(householdId, targetUserId, requestingUserId) {
+export async function removeMember(householdId, targetUserId, requestingUserId, emitSocket) {
   const requester = await User.findById(requestingUserId);
-  const isSelf = targetUserId === requestingUserId;
-
   if (!requester?.household?.equals(householdId)) {
     throw new AppError('You are not a member of this household.', 403);
   }
 
+  const isSelf = targetUserId.toString() === requestingUserId.toString();
   if (!isSelf && requester.role !== 'Admin') {
     throw new AppError('Only admins can remove other members.', 403);
   }
 
-  // Remove from household
-  await Household.findByIdAndUpdate(householdId, {
-    $pull: { members: targetUserId },
-  });
+  const household = await Household.findById(householdId);
+  if (!household) {
+    throw new AppError('Household not found.', 404);
+  }
+
+  const isMember = household.members.some((m) => m.toString() === targetUserId.toString());
+  if (!isMember) {
+    throw new AppError('User is not a member of this household.', 404);
+  }
 
   const targetUser = await User.findById(targetUserId);
+  const targetWasAdmin = targetUser?.role === 'Admin';
+
+  household.members = household.members.filter((m) => m.toString() !== targetUserId.toString());
+  await household.save();
+
   if (targetUser) {
     targetUser.household = null;
     targetUser.role = 'Member';
     await targetUser.save();
+  }
+
+  // Promote longest-standing remaining member if the only Admin left
+  if (targetWasAdmin && household.members.length > 0) {
+    const remainingAdmins = await User.countDocuments({
+      _id: { $in: household.members },
+      role: 'Admin',
+    });
+    if (remainingAdmins === 0) {
+      await User.findByIdAndUpdate(household.members[0], { role: 'Admin' });
+    }
+  }
+
+  leaveUserHouseholdRoom(targetUserId, householdId);
+
+  const actorName = targetUser?.name || 'Member';
+  await createActivity({
+    text: isSelf ? `${actorName} left the flat` : `${requester.name} removed ${actorName} from the flat`,
+    actorId: requestingUserId,
+    type: 'household',
+    householdId,
+  });
+
+  if (emitSocket) {
+    const updatedHousehold = await Household.findById(householdId).populate(
+      'members',
+      'name email role color avatar joined'
+    );
+    emitSocket(
+      householdId.toString(),
+      'household:member_removed',
+      { userId: targetUserId.toString(), members: updatedHousehold?.toJSON()?.members || [] },
+      { room: true }
+    );
   }
 
   return { removed: true };

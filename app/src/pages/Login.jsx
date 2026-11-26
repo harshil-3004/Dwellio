@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import './Auth.css';
+import { ui } from '../utils/styles';
 
 export default function Login() {
   const { login, loading, error } = useAuth();
@@ -18,8 +18,14 @@ export default function Login() {
   async function handleSubmit(e) {
     e.preventDefault();
     setLocalError('');
-    if (!email.trim()) { setLocalError('Email is required'); return; }
-    if (!password) { setLocalError('Password is required'); return; }
+    if (!email.trim()) {
+      setLocalError('Email is required');
+      return;
+    }
+    if (!password) {
+      setLocalError('Password is required');
+      return;
+    }
 
     try {
       const loggedInUser = await login(email.trim().toLowerCase(), password);
@@ -34,80 +40,82 @@ export default function Login() {
   }
 
   return (
-    <div className="auth-page">
+    <div className="min-h-screen min-h-dvh flex items-center justify-center p-6 bg-background">
       <motion.div
-        className="auth-container"
+        className="w-full max-w-[380px]"
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4 }}
       >
-        <div className="auth-logo">dwellio</div>
-        <h1 className="auth-title">Welcome back</h1>
-        <p className="auth-subtitle">Sign in to your household</p>
+        <div className="text-[24px] font-extrabold text-forest tracking-[-0.5px] mb-7">dwellio</div>
+        <h1 className="text-[22px] font-extrabold text-charcoal mb-1.5">Welcome back</h1>
+        <p className="text-[14px] text-sage-gray mb-7">Sign in to your household</p>
 
-        <form onSubmit={handleSubmit} className="auth-form">
+        <form onSubmit={handleSubmit} className="flex flex-col">
           {(localError || error) && (
-            <div className="auth-error">{localError || error}</div>
+            <div className="px-3.5 py-2.5 rounded-[10px] bg-danger/10 text-danger text-[13px] font-medium mb-3.5">
+              {localError || error}
+            </div>
           )}
-          <div className="form-group">
-            <label className="input-label" htmlFor="login-email">Email</label>
+          <div className={ui.formGroup}>
+            <label className={ui.label} htmlFor="login-email">
+              Email
+            </label>
             <input
               id="login-email"
-              className="input"
+              className={ui.input}
               type="email"
               placeholder="you@email.com"
               value={email}
-              onChange={e => setEmail(e.target.value)}
+              onChange={(e) => setEmail(e.target.value)}
               autoComplete="email"
               autoFocus
             />
           </div>
-          <div className="form-group">
-            <label className="input-label" htmlFor="login-password">Password</label>
-            <div style={{ position: 'relative' }}>
+          <div className={ui.formGroup}>
+            <label className={ui.label} htmlFor="login-password">
+              Password
+            </label>
+            <div className="relative">
               <input
                 id="login-password"
-                className="input"
+                className={`${ui.input} !pr-10`}
                 type={showPassword ? 'text' : 'password'}
                 placeholder="Your password"
                 value={password}
-                onChange={e => setPassword(e.target.value)}
+                onChange={(e) => setPassword(e.target.value)}
                 autoComplete="current-password"
-                style={{ paddingRight: 40 }}
               />
               <button
                 type="button"
-                onClick={() => setShowPassword(p => !p)}
-                style={{
-                  position: 'absolute',
-                  right: 12,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  background: 'none',
-                  border: 'none',
-                  color: 'var(--sage-gray)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                }}
+                onClick={() => setShowPassword((p) => !p)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-sage-gray flex items-center"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
                 {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
           </div>
-          <Link to="/forgot-password" className="auth-forgot">Forgot password?</Link>
+          <Link to="/forgot-password" className="text-[12px] text-forest font-medium mb-4 self-end hover:underline">
+            Forgot password?
+          </Link>
           <button
             type="submit"
-            className="btn btn--primary auth-submit"
+            className={`${ui.btnPrimary} w-full !py-3 !text-[14px] mt-1`}
             disabled={loading}
           >
             {loading ? 'Signing in...' : 'Sign in'}
           </button>
         </form>
 
-        <p className="auth-footer">
-          Don't have an account? <Link to="/signup" className="auth-link">Create one</Link>
+        <p className="text-[13px] text-sage-gray text-center mt-6">
+          Don't have an account?{' '}
+          <Link
+            to={codeParam ? `/signup?code=${encodeURIComponent(codeParam)}` : '/signup'}
+            className="text-forest font-semibold hover:underline"
+          >
+            Create one
+          </Link>
         </p>
       </motion.div>
     </div>
