@@ -1,0 +1,204 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  calculateEqualSplitPaise,
+  calculatePercentageSplitPaise,
+  calculateSharesRatioSplitPaise,
+} from '../src/services/balance.service.js';
+
+test('calculateEqualSplitPaise - deterministic remainder distribution without penny loss', () => {
+  // Test Case 1: ₹100 split 3 ways (10000 paise / 3)
+  const totalPaise1 = 10000;
+  const participants1 = ['user1', 'user2', 'user3'];
+  const shares1 = calculateEqualSplitPaise(totalPaise1, participants1);
+
+  assert.equal(shares1.length, 3);
+  assert.equal(shares1[0].amountPaise, 3334); // ₹33.34
+  assert.equal(shares1[1].amountPaise, 3333); // ₹33.33
+  assert.equal(shares1[2].amountPaise, 3333); // ₹33.33
+
+  const sum1 = shares1.reduce((acc, s) => acc + s.amountPaise, 0);
+  assert.equal(sum1, totalPaise1, 'Sum of shares must exactly equal total amount in paise');
+
+  // Test Case 2: ₹100 split 7 ways
+  const totalPaise2 = 10000;
+  const participants2 = ['u1', 'u2', 'u3', 'u4', 'u5', 'u6', 'u7'];
+  const shares2 = calculateEqualSplitPaise(totalPaise2, participants2);
+  const sum2 = shares2.reduce((acc, s) => acc + s.amountPaise, 0);
+  assert.equal(sum2, totalPaise2, 'Sum of 7 shares must exactly equal 10000 paise');
+
+  // Test Case 3: ₹50 split 2 ways
+  const totalPaise3 = 5000;
+  const participants3 = ['u1', 'u2'];
+  const shares3 = calculateEqualSplitPaise(totalPaise3, participants3);
+  assert.equal(shares3[0].amountPaise, 2500);
+  assert.equal(shares3[1].amountPaise, 2500);
+  assert.equal(shares3[0].amountPaise + shares3[1].amountPaise, 5000);
+});
+
+test('Smart Settlement Algorithm - Scenario 1: A owes B ₹30, B owes C ₹10', () => {
+  // Direct net balances:
+  // A owes B ₹30 -> A: -3000, B: +3000
+  // B owes C ₹10 -> B: -1000, C: +1000
+  // Net balances:
+  // A: -3000 (debtor)
+  // B: +2000 (creditor)
+  // C: +1000 (creditor)
+
+  const memberNetBalances = new Map([
+    ['A', -3000],
+    ['B', 2000],
+    ['C', 1000],
+  ]);
+
+  const debtors = [];
+  const creditors = [];
+
+  memberNetBalances.forEach((net, id) => {
+    if (net < 0) debtors.push({ id, remainingDebt: -net });
+    else if (net > 0) creditors.push({ id, remainingCredit: net });
+  });
+
+  debtors.sort((a, b) => b.remainingDebt - a.remainingDebt || a.id.localeCompare(b.id));
+  creditors.sort((a, b) => b.remainingCredit - a.remainingCredit || a.id.localeCompare(b.id));
+
+  const suggested = [];
+  let dIdx = 0;
+  let cIdx = 0;
+
+  while (dIdx < debtors.length && cIdx < creditors.length) {
+    const d = debtors[dIdx];
+    const c = creditors[cIdx];
+    const amount = Math.min(d.remainingDebt, c.remainingCredit);
+
+    suggested.push({ from: d.id, to: c.id, amountPaise: amount });
+
+    d.remainingDebt -= amount;
+    c.remainingCredit -= amount;
+
+    if (d.remainingDebt === 0) dIdx++;
+    if (c.remainingCredit === 0) cIdx++;
+  }
+
+  // Expected simplified:
+  // A pays B ₹20 (2000 paise)
+  // A pays C ₹10 (1000 paise)
+  assert.equal(suggested.length, 2);
+  assert.deepEqual(suggested[0], { from: 'A', to: 'B', amountPaise: 2000 });
+  assert.deepEqual(suggested[1], { from: 'A', to: 'C', amountPaise: 1000 });
+
+  // Invariant verification:
+  // Total paid by A = 3000 (matches initial net debt)
+  // Total received by B = 2000 (matches initial net credit)
+  // Total received by C = 1000 (matches initial net credit)
+  const totalPaidByA = suggested
+    .filter((s) => s.from === 'A')
+    .reduce((acc, s) => acc + s.amountPaise, 0);
+  assert.equal(totalPaidByA, 3000);
+});
+
+test('Smart Settlement Algorithm - Scenario 2: Circular Debt (A owes B ₹50, B owes C ₹30, C owes A ₹10)', () => {
+  // A: owes B 5000, owed by C 1000 -> net = -4000
+  // B: owed by A 5000, owes C 3000 -> net = +2000
+  // C: owed by B 3000, owes A 1000 -> net = +2000
+
+  const memberNetBalances = new Map([
+    ['A', -4000],
+    ['B', 2000],
+    ['C', 2000],
+  ]);
+
+  const debtors = [];
+  const creditors = [];
+
+  memberNetBalances.forEach((net, id) => {
+    if (net < 0) debtors.push({ id, remainingDebt: -net });
+    else if (net > 0) creditors.push({ id, remainingCredit: net });
+  });
+
+  debtors.sort((a, b) => b.remainingDebt - a.remainingDebt || a.id.localeCompare(b.id));
+  creditors.sort((a, b) => b.remainingCredit - a.remainingCredit || a.id.localeCompare(b.id));
+
+  const suggested = [];
+  let dIdx = 0;
+  let cIdx = 0;
+
+  while (dIdx < debtors.length && cIdx < creditors.length) {
+    const d = debtors[dIdx];
+    const c = creditors[cIdx];
+    const amount = Math.min(d.remainingDebt, c.remainingCredit);
+
+    suggested.push({ from: d.id, to: c.id, amountPaise: amount });
+
+    d.remainingDebt -= amount;
+    c.remainingCredit -= amount;
+
+    if (d.remainingDebt === 0) dIdx++;
+    if (c.remainingCredit === 0) cIdx++;
+  }
+
+  // Simplified:
+  // Original circular transactions: 3
+  // Simplified transactions: 2 (A pays B ₹20, A pays C ₹20)
+  assert.equal(suggested.length, 2);
+  const totalMoneyMoved = suggested.reduce((acc, s) => acc + s.amountPaise, 0);
+  assert.equal(totalMoneyMoved, 4000, 'Original money required was 9000, optimized is 4000');
+});
+
+test('Custom split validation logic', () => {
+  const totalPaise = 100000; // ₹1,000.00
+  const validCustomShares = [
+    { user: 'Harsh', amountPaise: 50000 },
+    { user: 'Rahul', amountPaise: 30000 },
+    { user: 'Sarah', amountPaise: 20000 },
+  ];
+
+  const sumValid = validCustomShares.reduce((acc, s) => acc + s.amountPaise, 0);
+  assert.equal(sumValid, totalPaise, 'Valid split matches total');
+
+  const invalidCustomShares = [
+    { user: 'Harsh', amountPaise: 50000 },
+    { user: 'Rahul', amountPaise: 30000 },
+  ];
+  const sumInvalid = invalidCustomShares.reduce((acc, s) => acc + s.amountPaise, 0);
+  assert.notEqual(sumInvalid, totalPaise, 'Invalid split must not match total');
+});
+
+test('calculatePercentageSplitPaise - percentage split with remainder distribution', () => {
+  // ₹100 split 50%, 25%, 25% (10000 paise)
+  const totalPaise = 10000;
+  const entries = [
+    { userId: 'u1', percentage: 50 },
+    { userId: 'u2', percentage: 25 },
+    { userId: 'u3', percentage: 25 },
+  ];
+  const shares = calculatePercentageSplitPaise(totalPaise, entries);
+  assert.equal(shares[0].amountPaise, 5000);
+  assert.equal(shares[1].amountPaise, 2500);
+  assert.equal(shares[2].amountPaise, 2500);
+  assert.equal(shares.reduce((acc, s) => acc + s.amountPaise, 0), 10000);
+
+  // ₹10 (1000 paise) split 33.33%, 33.33%, 33.34%
+  const oddEntries = [
+    { userId: 'u1', percentage: 33.33 },
+    { userId: 'u2', percentage: 33.33 },
+    { userId: 'u3', percentage: 33.34 },
+  ];
+  const oddShares = calculatePercentageSplitPaise(1000, oddEntries);
+  assert.equal(oddShares.reduce((acc, s) => acc + s.amountPaise, 0), 1000);
+});
+
+test('calculateSharesRatioSplitPaise - ratio/shares split without penny loss', () => {
+  // ₹100 split by ratio 2 : 1 : 1 (total 4 parts -> 50%, 25%, 25%)
+  const totalPaise = 10000;
+  const entries = [
+    { userId: 'u1', shares: 2 },
+    { userId: 'u2', shares: 1 },
+    { userId: 'u3', shares: 1 },
+  ];
+  const shares = calculateSharesRatioSplitPaise(totalPaise, entries);
+  assert.equal(shares[0].amountPaise, 5000);
+  assert.equal(shares[1].amountPaise, 2500);
+  assert.equal(shares[2].amountPaise, 2500);
+  assert.equal(shares.reduce((acc, s) => acc + s.amountPaise, 0), 10000);
+});

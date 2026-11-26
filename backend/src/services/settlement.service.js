@@ -1,0 +1,250 @@
+import Settlement from '../models/Settlement.js';
+import User from '../models/User.js';
+import Household from '../models/Household.js';
+import AppError from '../utils/AppError.js';
+import { createActivity } from './activity.service.js';
+import { fanOutNotification } from './notification.service.js';
+import { getHouseholdDebtGraph, calculateHouseholdBalances } from './balance.service.js';
+
+/**
+ * Record a peer-to-peer settlement payment.
+ */
+export async function recordSettlement({
+  fromId,
+  toId,
+  amountPaise,
+  paymentMethod = 'UPI',
+  note = '',
+  householdId,
+  createdById,
+  clientRequestId = null,
+  emitSocket = null,
+}) {
+  if (!fromId || !toId) {
+    throw new AppError('Both payer (from) and recipient (to) are required.', 400);
+  }
+  if (fromId.toString() === toId.toString()) {
+    throw new AppError('Payer and recipient cannot be the same person.', 400);
+  }
+  if (!amountPaise || !Number.isInteger(amountPaise) || amountPaise <= 0) {
+    throw new AppError('Settlement amount must be a positive integer in paise.', 400);
+  }
+
+  // Idempotency check: if clientRequestId already processed, return existing record
+  if (clientRequestId) {
+    const existing = await Settlement.findOne({
+      household: householdId,
+      clientRequestId,
+      status: { $ne: 'deleted' },
+    })
+      .populate('from', 'name avatar color')
+      .populate('to', 'name avatar color')
+      .populate('createdBy', 'name');
+    if (existing) {
+      return formatSettlementForFrontend(existing);
+    }
+  }
+
+  // Validate household membership
+  const household = await Household.findById(householdId);
+  if (!household) throw new AppError('Household not found.', 404);
+
+  const memberIds = household.members.map((m) => m.toString());
+  if (!memberIds.includes(fromId.toString())) {
+    throw new AppError('Payer is not a member of this household.', 400);
+  }
+  if (!memberIds.includes(toId.toString())) {
+    throw new AppError('Recipient is not a member of this household.', 400);
+  }
+
+  // Validate that settlement amount does not exceed outstanding debt
+  const { netPairwiseDebts, memberNetBalances } = await getHouseholdDebtGraph(householdId);
+  const directDebt = netPairwiseDebts.find(
+    (d) => d.from.id === fromId.toString() && d.to.id === toId.toString()
+  );
+
+  const directDebtPaise = directDebt ? directDebt.amountPaise : 0;
+  const debtorNetDebt = Math.max(0, -(memberNetBalances.get(fromId.toString()) || 0));
+  const creditorNetCredit = Math.max(0, memberNetBalances.get(toId.toString()) || 0);
+
+  // Maximum allowable amount is either direct debt or simplified debt (if debtor owes & creditor is owed)
+  const maxAllowable = Math.max(
+    directDebtPaise,
+    Math.min(debtorNetDebt, creditorNetCredit)
+  );
+
+  if (maxAllowable <= 0) {
+    throw new AppError('There is no outstanding debt between these members to settle.', 400);
+  }
+
+  if (amountPaise > maxAllowable) {
+    const formattedMax = `₹${(maxAllowable / 100).toLocaleString('en-IN')}`;
+    const formattedAttempt = `₹${(amountPaise / 100).toLocaleString('en-IN')}`;
+    throw new AppError(
+      `Settlement amount (${formattedAttempt}) cannot exceed outstanding debt of ${formattedMax}.`,
+      400
+    );
+  }
+
+  const fromUser = await User.findById(fromId);
+  const toUser = await User.findById(toId);
+  const creatorUser = await User.findById(createdById);
+
+  // Create the settlement record
+  const settlement = await Settlement.create({
+    household: householdId,
+    from: fromId,
+    to: toId,
+    amountPaise,
+    paymentMethod,
+    note: note || '',
+    createdBy: createdById,
+    clientRequestId,
+    status: 'active',
+  });
+
+  const formattedAmount = `₹${(amountPaise / 100).toLocaleString('en-IN')}`;
+
+  // Log activity
+  await createActivity({
+    text: `${fromUser.name} paid ${toUser.name} ${formattedAmount} via ${paymentMethod}`,
+    actorId: createdById,
+    type: 'settlement',
+    householdId,
+  });
+
+  // Notify recipient
+  await fanOutNotification({
+    actorId: fromId,
+    actorName: fromUser.name,
+    householdId,
+    type: 'settlement',
+    title: `💰 ${fromUser.name} sent a payment`,
+    message: `${formattedAmount} paid via ${paymentMethod}${note ? ` · "${note}"` : ''}`,
+    entityId: settlement._id.toString(),
+    entityType: 'settlement',
+    actionUrl: '/expenses',
+    targetRecipientIds: [toId],
+    metadata: {
+      amountPaise,
+      amount: amountPaise / 100,
+      paymentMethod,
+      fromName: fromUser.name,
+      toName: toUser.name,
+    },
+    emitSocket,
+  });
+
+  const populated = await Settlement.findById(settlement._id)
+    .populate('from', 'name avatar color')
+    .populate('to', 'name avatar color')
+    .populate('createdBy', 'name');
+
+  const formatted = formatSettlementForFrontend(populated);
+
+  // Emit Socket.IO events to all clients in household room
+  if (emitSocket) {
+    emitSocket(householdId.toString(), 'settlement:created', formatted, { room: true });
+    // Also notify connected clients that balances have updated
+    emitSocket(householdId.toString(), 'balance:updated', { householdId }, { room: true });
+  }
+
+  return formatted;
+}
+
+/**
+ * Get all active settlements for a household.
+ */
+export async function getSettlements(householdId) {
+  const settlements = await Settlement.find({
+    household: householdId,
+    status: { $ne: 'deleted' },
+  })
+    .populate('from', 'name avatar color')
+    .populate('to', 'name avatar color')
+    .populate('createdBy', 'name')
+    .sort({ createdAt: -1 });
+
+  return settlements.map(formatSettlementForFrontend);
+}
+
+/**
+ * Soft delete/revert a settlement.
+ */
+export async function deleteSettlement(settlementId, userId, householdId, emitSocket) {
+  const settlement = await Settlement.findOneAndUpdate(
+    { _id: settlementId, household: householdId, status: { $ne: 'deleted' } },
+    {
+      status: 'deleted',
+      deletedAt: new Date(),
+      deletedBy: userId,
+    },
+    { new: true }
+  )
+    .populate('from', 'name')
+    .populate('to', 'name');
+
+  if (!settlement) {
+    throw new AppError('Settlement not found or already deleted.', 404);
+  }
+
+  const actor = await User.findById(userId);
+  const formattedAmount = `₹${(settlement.amountPaise / 100).toLocaleString('en-IN')}`;
+
+  await createActivity({
+    text: `${actor?.name || 'Someone'} deleted settlement of ${formattedAmount} between ${settlement.from?.name} and ${settlement.to?.name}`,
+    actorId: userId,
+    type: 'settlement',
+    householdId,
+  });
+
+  if (emitSocket) {
+    emitSocket(householdId.toString(), 'settlement:deleted', { id: settlementId }, { room: true });
+    emitSocket(householdId.toString(), 'balance:updated', { householdId }, { room: true });
+  }
+
+  return { deleted: true };
+}
+
+/**
+ * Execute multiple confirmed smart settlements in sequence.
+ */
+export async function executeSmartSettlementPlan({
+  householdId,
+  createdById,
+  transactions,
+  paymentMethod = 'UPI',
+  note = 'Smart settlement plan',
+  emitSocket = null,
+}) {
+  if (!Array.isArray(transactions) || transactions.length === 0) {
+    throw new AppError('No transactions provided in settlement plan.', 400);
+  }
+
+  const createdSettlements = [];
+  for (const tx of transactions) {
+    const fromId = tx.from?.id || tx.fromId || tx.from;
+    const toId = tx.to?.id || tx.toId || tx.to;
+    const amountPaise = tx.amountPaise || Math.round((tx.amount || 0) * 100);
+
+    const st = await recordSettlement({
+      fromId,
+      toId,
+      amountPaise,
+      paymentMethod: tx.paymentMethod || paymentMethod,
+      note: tx.note || note,
+      householdId,
+      createdById,
+      emitSocket,
+    });
+    createdSettlements.push(st);
+  }
+
+  return createdSettlements;
+}
+
+function formatSettlementForFrontend(doc) {
+  const json = doc.toJSON();
+  json.amount = (doc.amountPaise || 0) / 100;
+  return json;
+}

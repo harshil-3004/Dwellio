@@ -1,0 +1,93 @@
+import { Server } from 'socket.io';
+import jwt from 'jsonwebtoken';
+import env, { isOriginAllowed } from '../config/env.js';
+import User from '../models/User.js';
+
+let io = null;
+
+/**
+ * Initialize Socket.IO server attached to the HTTP server.
+ */
+export function initSocket(httpServer) {
+  io = new Server(httpServer, {
+    cors: {
+      origin: (origin, callback) => {
+        if (isOriginAllowed(origin)) {
+          callback(null, true);
+        } else {
+          callback(new Error(`Not allowed by CORS for Socket.IO: ${origin}`));
+        }
+      },
+      methods: ['GET', 'POST'],
+      credentials: true,
+    },
+  });
+
+  // JWT authentication middleware for socket connections
+  io.use(async (socket, next) => {
+    try {
+      const token = socket.handshake.auth?.token || socket.handshake.query?.token;
+      if (!token) {
+        return next(new Error('Authentication required'));
+      }
+
+      const decoded = jwt.verify(token, env.JWT_SECRET);
+      const user = await User.findById(decoded.id).select('-password');
+      if (!user) {
+        return next(new Error('User not found'));
+      }
+
+      socket.user = user;
+      next();
+    } catch (err) {
+      next(new Error('Authentication failed'));
+    }
+  });
+
+  io.on('connection', (socket) => {
+    const user = socket.user;
+    console.log(`[Socket.IO] ${user.name} connected (${socket.id})`);
+
+    // Join the user's personal room (for targeted notifications)
+    socket.join(`user:${user._id.toString()}`);
+
+    // Join the household room if the user belongs to one
+    if (user.household) {
+      socket.join(`household:${user.household.toString()}`);
+      console.log(`[Socket.IO] ${user.name} joined household:${user.household}`);
+    }
+
+    socket.on('disconnect', () => {
+      console.log(`[Socket.IO] ${user.name} disconnected`);
+    });
+  });
+
+  console.log('[Socket.IO] Initialized');
+  return io;
+}
+
+/**
+ * Emit a Socket.IO event.
+ *
+ * Usage patterns:
+ *   emitSocket(userId, 'notification:new', data)
+ *   emitSocket(householdId, 'expense:created', data, { room: true })
+ *
+ * @param {string} target - User ID or household ID
+ * @param {string} event - Event name
+ * @param {*} data - Event data
+ * @param {Object} [options] - { room: true } to emit to household room
+ */
+export function emitSocket(target, event, data, options = {}) {
+  if (!io) return;
+
+  if (options.room) {
+    io.to(`household:${target}`).emit(event, data);
+  } else {
+    io.to(`user:${target}`).emit(event, data);
+  }
+}
+
+export function getIO() {
+  return io;
+}

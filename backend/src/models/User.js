@@ -1,0 +1,86 @@
+import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
+
+const MEMBER_COLORS = ['#243B36', '#4A7C6A', '#8B6B4A', '#6B4A8B', '#6B8FAB', '#AB6B8F', '#8FAB6B', '#C4A35A'];
+
+const userSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: [true, 'Name is required'],
+      trim: true,
+      maxlength: [50, 'Name cannot exceed 50 characters'],
+    },
+    email: {
+      type: String,
+      required: [true, 'Email is required'],
+      unique: true,
+      lowercase: true,
+      trim: true,
+      match: [/^\S+@\S+\.\S+$/, 'Please provide a valid email'],
+    },
+    password: {
+      type: String,
+      required: [true, 'Password is required'],
+      minlength: [8, 'Password must be at least 8 characters'],
+      select: false, // Never return password by default
+    },
+    role: {
+      type: String,
+      enum: ['Admin', 'Member'],
+      default: 'Member',
+    },
+    color: {
+      type: String,
+      default: function () {
+        return MEMBER_COLORS[Math.floor(Math.random() * MEMBER_COLORS.length)];
+      },
+    },
+    avatar: {
+      type: String,
+      default: null,
+    },
+    household: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Household',
+      default: null,
+    },
+    joined: {
+      type: Date,
+      default: Date.now,
+    },
+  },
+  {
+    timestamps: true,
+    toJSON: {
+      virtuals: true,
+      transform(_doc, ret) {
+        ret.id = ret._id;
+        delete ret._id;
+        delete ret.__v;
+        delete ret.password;
+        // Format joined as 'Mon YYYY' for frontend compatibility
+        if (ret.joined) {
+          const d = new Date(ret.joined);
+          ret.joined = d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+        }
+        return ret;
+      },
+    },
+  }
+);
+
+// Hash password before saving
+userSchema.pre('save', async function (next) {
+  if (!this.isModified('password')) return next();
+  this.password = await bcrypt.hash(this.password, 12);
+  next();
+});
+
+// Compare candidate password with stored hash
+userSchema.methods.comparePassword = async function (candidatePassword) {
+  return bcrypt.compare(candidatePassword, this.password);
+};
+
+const User = mongoose.model('User', userSchema);
+export default User;

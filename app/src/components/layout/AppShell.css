@@ -1,0 +1,503 @@
+/* ============================================
+   APP SHELL — Layout
+   ============================================ */
+
+.app-shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  background: var(--background);
+}
+
+/* ============================================
+   DESKTOP SIDEBAR
+   ============================================ */
+
+.sidebar {
+  display: none;
+  flex-direction: column;
+  width: 200px;
+  flex-shrink: 0;
+  height: 100vh;
+  position: sticky;
+  top: 0;
+  border-right: 1px solid var(--border);
+  background: var(--cream);
+  padding: 24px 12px;
+}
+
+@media (min-width: 768px) {
+  .sidebar {
+    display: flex;
+  }
+}
+
+.sidebar__logo {
+  padding: 0 12px;
+  margin-bottom: 28px;
+}
+
+.sidebar__logo-text {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--forest);
+  letter-spacing: -0.5px;
+}
+
+.sidebar__nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+
+.sidebar__link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--charcoal);
+  text-decoration: none;
+  transition: all 0.15s ease;
+}
+
+.sidebar__link:hover {
+  background: var(--secondary);
+}
+
+.sidebar__link--active {
+  background: var(--forest);
+  color: var(--ivory);
+  font-weight: 600;
+}
+
+.sidebar__link--active:hover {
+  background: var(--forest);
+  opacity: 0.95;
+}
+
+.sidebar__icon {
+  opacity: 0.6;
+}
+
+.sidebar__link--active .sidebar__icon {
+  opacity: 1;
+}
+
+.sidebar__notif-btn {
+  width: 100%;
+  border: none;
+  cursor: pointer;
+  background: transparent;
+  text-align: left;
+}
+
+.sidebar__notif-badge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  background: var(--terracotta, #D97757);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+  min-width: 14px;
+  height: 14px;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 3px;
+  line-height: 1;
+}
+
+.sidebar__footer {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.sidebar__avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--forest);
+  color: var(--ivory);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+/* ============================================
+   MAIN CONTENT
+   ============================================ */
+
+.main-content {
+  flex: 1;
+  min-width: 0;
+  padding-bottom: 72px;
+}
+
+@media (min-width: 768px) {
+  .main-content {
+    padding-bottom: 0;
+  }
+}
+
+/* ============================================
+   MOBILE BOTTOM NAV
+   ============================================ */
+
+.bottom-nav {
+  display: flex;
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  background: var(--cream);
+  border-top: 1px solid var(--border);
+  padding: 0 8px;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  justify-content: space-around;
+  align-items: center;
+  height: calc(60px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 768px) {
+  .bottom-nav {
+    display: none;
+  }
+}
+
+.bottom-nav__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  color: var(--sage-gray);
+  text-decoration: none;
+  transition: color 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bottom-nav__item--active {
+  color: var(--forest);
+}
+
+.bottom-nav__label {
+  font-size: 10px;
+  font-weight: 600;
+}
+
+/* ============================================
+   PAGE LAYOUT UTILITIES
+   ============================================ */
+
+.page {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 20px 16px 24px;
+}
+
+@media (min-width: 768px) {
+  .page {
+    padding: 32px 24px;
+  }
+}
+
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+
+.page-header__title {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--charcoal);
+}
+
+.page-header__sub {
+  font-size: 13px;
+  color: var(--sage-gray);
+  margin-top: 2px;
+}
+
+/* ============================================
+   COMMON CARD
+   ============================================ */
+
+.card {
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.card + .card {
+  margin-top: 8px;
+}
+
+.card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.card__header-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--charcoal);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.card__header-action {
+  font-size: 12px;
+  color: var(--sage-gray);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-weight: 500;
+}
+
+.card__header-action:hover {
+  color: var(--forest);
+}
+
+.card__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.card__row:last-child {
+  border-bottom: none;
+}
+
+/* ============================================
+   COMMON BUTTONS
+   ============================================ */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.btn--primary {
+  background: var(--forest);
+  color: #fff;
+}
+
+.btn--primary:hover {
+  opacity: 0.9;
+}
+
+.btn--primary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn--secondary {
+  background: var(--secondary);
+  color: var(--charcoal);
+}
+
+.btn--secondary:hover {
+  background: var(--border);
+}
+
+.btn--ghost {
+  background: transparent;
+  color: var(--sage-gray);
+}
+
+.btn--ghost:hover {
+  background: var(--secondary);
+  color: var(--charcoal);
+}
+
+.btn--danger {
+  background: var(--danger);
+  color: #fff;
+}
+
+.btn--danger:hover {
+  opacity: 0.9;
+}
+
+.btn--sm {
+  padding: 6px 12px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+
+/* ============================================
+   FORM INPUTS
+   ============================================ */
+
+.input {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--secondary);
+  border: 2px solid transparent;
+  font-size: 13px;
+  color: var(--charcoal);
+  outline: none;
+  transition: all 0.15s ease;
+}
+
+.input::placeholder {
+  color: var(--sage-gray);
+}
+
+.input:focus {
+  border-color: var(--ring);
+  background: var(--card);
+}
+
+.input--error {
+  border-color: var(--danger);
+}
+
+.input-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--sage-gray);
+  margin-bottom: 6px;
+}
+
+.input-error {
+  font-size: 11px;
+  color: var(--danger);
+  margin-top: 4px;
+}
+
+.form-group {
+  margin-bottom: 14px;
+}
+
+/* ============================================
+   CHIP / TAG
+   ============================================ */
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  transition: all 0.15s ease;
+  gap: 4px;
+}
+
+.chip--active {
+  background: var(--forest);
+  color: #fff;
+}
+
+.chip--inactive {
+  background: var(--secondary);
+  color: var(--charcoal);
+}
+
+.chip--inactive:hover {
+  background: var(--border);
+}
+
+/* ============================================
+   TOGGLE
+   ============================================ */
+
+.toggle {
+  width: 40px;
+  height: 24px;
+  border-radius: 12px;
+  position: relative;
+  transition: background 0.2s ease;
+  flex-shrink: 0;
+}
+
+.toggle--on {
+  background: var(--forest);
+}
+
+.toggle--off {
+  background: var(--border);
+}
+
+.toggle__knob {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  position: absolute;
+  top: 3px;
+  transition: left 0.2s ease;
+}
+
+.toggle--on .toggle__knob {
+  left: 19px;
+}
+
+.toggle--off .toggle__knob {
+  left: 3px;
+}
+
+/* ============================================
+   PROGRESS BAR
+   ============================================ */
+
+.progress-bar {
+  height: 6px;
+  background: var(--secondary);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.progress-bar__fill {
+  height: 100%;
+  background: var(--success);
+  border-radius: 3px;
+  transition: width 0.5s ease;
+}
+
+/* ============================================
+   AVATAR STACK
+   ============================================ */
+
+.avatar-stack {
+  display: flex;
+}
+
+.avatar-stack > * {
+  margin-left: -6px;
+}
+
+.avatar-stack > *:first-child {
+  margin-left: 0;
+}

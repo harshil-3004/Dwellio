@@ -1,0 +1,201 @@
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
+
+:root {
+  --background: #F7F4EE;
+  --foreground: #202522;
+  --card: #FFFCF7;
+  --card-foreground: #202522;
+  --primary: #243B36;
+  --primary-foreground: #F7F4EE;
+  --secondary: #EAE7E0;
+  --secondary-foreground: #202522;
+  --muted: #EAE7E0;
+  --muted-foreground: #7C817B;
+  --accent: #D97757;
+  --accent-foreground: #FFFCF7;
+  --border: #DDD9D1;
+  --ring: #243B36;
+  --radius: 12px;
+  --forest: #243B36;
+  --terracotta: #D97757;
+  --ivory: #F7F4EE;
+  --cream: #FFFCF7;
+  --charcoal: #202522;
+  --sage-gray: #7C817B;
+  --success: #6F8F72;
+  --warning: #D5A34A;
+  --danger: #C0392B;
+}
+
+.dark {
+  --background: #171C19;
+  --foreground: #F0EDE7;
+  --card: #1E2521;
+  --card-foreground: #F0EDE7;
+  --primary: #3D5E57;
+  --primary-foreground: #F0EDE7;
+  --secondary: #232A26;
+  --secondary-foreground: #C8C5BF;
+  --muted: #232A26;
+  --muted-foreground: #8A8F88;
+  --accent: #D97757;
+  --accent-foreground: #FFFCF7;
+  --border: #2C3430;
+  --ring: #3D5E57;
+  --forest: #3D5E57;
+  --terracotta: #D97757;
+  --ivory: #F0EDE7;
+  --cream: #1E2521;
+  --charcoal: #F0EDE7;
+  --sage-gray: #8A8F88;
+  --success: #6F8F72;
+  --warning: #D5A34A;
+  --danger: #E74C3C;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  font-family: 'Manrope', system-ui, -apple-system, sans-serif;
+  background-color: var(--background);
+  color: var(--foreground);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overscroll-behavior: none;
+}
+
+#root {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 4px;
+}
+*:hover::-webkit-scrollbar-thumb {
+  background: var(--border);
+}
+
+/* Focus styles */
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Smooth transitions for interactive elements */
+button, a, input, select, textarea, [role="button"] {
+  transition: all 0.15s ease;
+}
+
+button {
+  cursor: pointer;
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+input, textarea, select {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Safe area padding for PWA */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+/* Prevent text selection on interactive elements */
+nav button, .no-select {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Utility classes */
+.line-clamp-1 {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ============================================
+   STANDALONE INSTALLED PWA OPTIMIZATIONS
+   ============================================ */
+
+/* Disable pull-to-refresh & browser bounce inside installed standalone app window */
+html.is-standalone,
+[data-display-mode="standalone"] {
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.is-standalone body {
+  overscroll-behavior-y: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Allow text selection in inputs and notes */
+html.is-standalone input,
+html.is-standalone textarea,
+html.is-standalone [contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Standalone top safe area for phones with notch/status-bar */
+html.is-standalone .header-mobile,
+html.is-standalone .top-bar {
+  padding-top: max(12px, env(safe-area-inset-top, 12px));
+}
+

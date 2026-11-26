@@ -1,0 +1,35 @@
+.people-identity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 16px;
+  margin-bottom: 8px;
+}
+
+.people-identity__icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: var(--forest);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.people-role {
+  font-size: 11px;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-weight: 500;
+  background: var(--secondary);
+  color: var(--sage-gray);
+}
+
+.people-role--admin {
+  background: rgba(36, 59, 54, 0.1);
+  color: var(--forest);
+}

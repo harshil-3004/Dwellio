@@ -1,0 +1,654 @@
+/* ─── EXPENSES PAGE ─────────────────────────────────────────── */
+
+.expenses-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.expenses-summary__card {
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  padding: 16px;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  position: relative;
+  user-select: none;
+}
+
+.expenses-summary__card:hover {
+  transform: translateY(-2px);
+  border-color: var(--charcoal-subtle, rgba(0, 0, 0, 0.18));
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+.expenses-summary__card:active {
+  transform: translateY(0);
+}
+
+.expenses-summary__click-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.expenses-summary__label {
+  font-size: 11px;
+  color: var(--sage-gray);
+  margin-bottom: 4px;
+}
+
+.expenses-summary__amount {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+}
+
+.expenses-summary__amount--owe {
+  color: var(--terracotta);
+}
+
+.expenses-summary__amount--owed {
+  color: var(--success);
+}
+
+.expenses-summary__sub {
+  font-size: 11px;
+  color: var(--sage-gray);
+  margin-top: 4px;
+}
+
+.expense-member-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* ─── EXPENSE CARDS ────────────────────────────────────────── */
+
+.expense-card {
+  margin-bottom: 8px;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.expense-card:hover {
+  border-color: var(--sage);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(36, 59, 54, 0.05);
+}
+
+.expense-card__main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.expense-card__info {
+  flex: 1;
+  min-width: 0;
+}
+
+.expense-card__title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.expense-card__title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--charcoal);
+}
+
+.expense-card__meta {
+  font-size: 11px;
+  color: var(--sage-gray);
+  margin-top: 3px;
+}
+
+.expense-card__right {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.expense-card__total {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--charcoal);
+}
+
+.expense-card__involvement {
+  font-size: 11px;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.expense-card__involvement--owe {
+  color: var(--terracotta);
+}
+
+.expense-card__involvement--owed {
+  color: var(--success);
+}
+
+.expense-card__involvement--none {
+  color: var(--sage-gray);
+}
+
+.expense-card__shares-drawer {
+  padding: 8px 16px 12px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.expense-card__shares-list {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--sage-gray);
+}
+
+.expense-card__share-tag {
+  background: var(--sand-light, rgba(0, 0, 0, 0.03));
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 10.5px;
+  color: var(--charcoal);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ─── BALANCE & SETTLEMENT MODAL ─────────────────────────── */
+
+.balance-modal-tabs {
+  display: flex;
+  background: var(--sand-light, rgba(0, 0, 0, 0.04));
+  border-radius: 10px;
+  padding: 3px;
+  margin-bottom: 16px;
+  gap: 2px;
+}
+
+.balance-modal-tab {
+  flex: 1;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sage-gray);
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-align: center;
+}
+
+.balance-modal-tab--active {
+  background: var(--card);
+  color: var(--charcoal);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+}
+
+.balance-net-banner {
+  border-radius: 14px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.balance-net-banner__left {
+  display: flex;
+  flex-direction: column;
+}
+
+.balance-net-banner__label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-weight: 700;
+  color: var(--sage-gray);
+}
+
+.balance-net-banner__sub {
+  font-size: 11.5px;
+  color: var(--sage-gray);
+  margin-top: 3px;
+}
+
+.balance-net-banner__amount {
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.balance-net-banner__amount--pos {
+  color: var(--success);
+}
+
+.balance-net-banner__amount--neg {
+  color: var(--terracotta);
+}
+
+.balance-net-banner__amount--zero {
+  color: var(--sage-gray);
+}
+
+.balance-section-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--sage-gray);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin: 14px 0 8px;
+}
+
+.debt-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--sand-light, rgba(0, 0, 0, 0.02));
+  border: 1px solid var(--border);
+  margin-bottom: 6px;
+}
+
+.debt-row__info {
+  flex: 1;
+}
+
+.debt-row__name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--charcoal);
+}
+
+.debt-row__desc {
+  font-size: 11.5px;
+  color: var(--sage-gray);
+  margin-top: 1px;
+}
+
+.debt-row__amount {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.debt-row__amount--owe {
+  color: var(--terracotta);
+}
+
+.debt-row__amount--owed {
+  color: var(--success);
+}
+
+/* ─── SMART SETTLEMENT CARD ──────────────────────────────── */
+
+.smart-settle-card {
+  border-radius: 14px;
+  border: 1px solid rgba(36, 59, 54, 0.2);
+  background: linear-gradient(135deg, rgba(36, 59, 54, 0.04) 0%, rgba(74, 124, 106, 0.06) 100%);
+  padding: 16px;
+  margin-top: 18px;
+}
+
+.smart-settle-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.smart-settle-card__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--charcoal);
+}
+
+.smart-settle-card__sub {
+  font-size: 11.5px;
+  color: var(--sage-gray);
+  line-height: 1.4;
+  margin-bottom: 12px;
+}
+
+.smart-settle-plan-box {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  margin-top: 10px;
+}
+
+.smart-settle-plan-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.smart-settle-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(36, 59, 54, 0.1);
+  color: var(--primary, #243b36);
+}
+
+.smart-settle-tx-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.smart-settle-tx-row:last-child {
+  border-bottom: none;
+}
+
+/* ─── SETTLEMENT HISTORY ─────────────────────────────────── */
+
+.settlement-history-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  margin-bottom: 8px;
+}
+
+.settlement-history-method {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--sand-light, rgba(0, 0, 0, 0.04));
+  color: var(--sage-gray);
+  border: 1px solid var(--border);
+}
+
+/* ─── CUSTOM SPLIT INPUTS ────────────────────────────────── */
+
+.custom-split-table {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.custom-split-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--sand-light, rgba(0, 0, 0, 0.02));
+  border: 1px solid var(--border);
+}
+
+.split-preview-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--forest);
+  background: rgba(36, 59, 54, 0.06);
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(36, 59, 54, 0.12);
+  white-space: nowrap;
+}
+
+.split-stepper-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 2px 4px;
+}
+
+.split-stepper-btn {
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--sand-light, rgba(0, 0, 0, 0.04));
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--charcoal);
+  transition: all 0.1s ease;
+}
+
+.split-stepper-btn:hover {
+  background: var(--sage);
+  color: #fff;
+  border-color: var(--sage);
+}
+
+.split-stepper-input {
+  width: 38px;
+  text-align: center;
+  border: none;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--charcoal);
+  background: transparent;
+}
+
+.split-helper-btn {
+  background: none;
+  border: none;
+  color: var(--sage);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.split-helper-btn:hover {
+  color: var(--forest);
+}
+
+/* ─── EXPENSE DETAIL MODAL ──────────────────────────────── */
+
+.expense-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.expense-detail__hero {
+  background: linear-gradient(135deg, rgba(36, 59, 54, 0.05) 0%, rgba(74, 124, 106, 0.08) 100%);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px 20px;
+  text-align: center;
+}
+
+.expense-detail__title {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--charcoal);
+  margin-bottom: 4px;
+}
+
+.expense-detail__desc {
+  font-size: 12.5px;
+  color: var(--sage-gray);
+  margin-bottom: 10px;
+}
+
+.expense-detail__amount {
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--forest);
+  letter-spacing: -0.5px;
+  margin: 6px 0;
+}
+
+.expense-detail__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 20px;
+  background: rgba(36, 59, 54, 0.08);
+  color: var(--forest);
+  margin-top: 4px;
+}
+
+.expense-detail__grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.expense-detail__info-card {
+  padding: 12px 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.expense-detail__info-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--sage-gray);
+  margin-bottom: 6px;
+}
+
+.expense-detail__info-val {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--charcoal);
+}
+
+.expense-detail__callout {
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  border: 1px solid;
+}
+
+.expense-detail__callout--owed {
+  background: rgba(46, 125, 50, 0.06);
+  border-color: rgba(46, 125, 50, 0.2);
+  color: var(--forest);
+}
+
+.expense-detail__callout--owe {
+  background: rgba(196, 92, 58, 0.06);
+  border-color: rgba(196, 92, 58, 0.2);
+  color: var(--terracotta);
+}
+
+.expense-detail__callout--neutral {
+  background: var(--sand-light, rgba(0, 0, 0, 0.03));
+  border-color: var(--border);
+  color: var(--sage-gray);
+}
+
+.expense-detail__section-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--sage-gray);
+  margin-bottom: 4px;
+}
+
+.expense-detail__shares-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.expense-detail__share-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  transition: background 0.15s ease;
+}
+
+.expense-detail__share-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.expense-detail__share-name-wrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.expense-detail__share-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--charcoal);
+}
+
+.expense-detail__share-role {
+  font-size: 11px;
+  color: var(--sage-gray);
+}
+
+.expense-detail__share-right {
+  text-align: right;
+}
+
+.expense-detail__share-amount {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--charcoal);
+}
+
+.expense-detail__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}

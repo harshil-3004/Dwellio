@@ -1,0 +1,47 @@
+.shopping-add-bar {
+  display: flex;
+  gap: 8px;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  align-items: center;
+  border-color: var(--forest) !important;
+}
+
+.shopping-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.shopping-item:last-child {
+  border-bottom: none;
+}
+
+.shopping-remove {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--sage-gray);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.shopping-item:hover .shopping-remove {
+  opacity: 1;
+}
+
+.shopping-remove:hover {
+  background: var(--secondary);
+  color: var(--danger);
+}
+
+@media (max-width: 767px) {
+  .shopping-remove {
+    opacity: 0.5;
+  }
+}
