@@ -1,9 +1,17 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { 
-  ArrowRight, ChevronRight, Plus, Bell, Clock, CheckSquare, 
-  ShoppingCart, Sparkles, Home as HomeIcon, UserPlus, KeyRound 
+import {
+  ArrowRight,
+  ChevronRight,
+  Plus,
+  Bell,
+  Clock,
+  CheckSquare,
+  ShoppingCart,
+  Sparkles,
+  Home as HomeIcon,
+  KeyRound,
 } from 'lucide-react';
 import { useHousehold } from '../context/HouseholdContext';
 import { useAuth } from '../context/AuthContext';
@@ -15,7 +23,7 @@ import { SkeletonCard } from '../components/ui/Skeleton';
 import TestNotificationModal from '../components/ui/TestNotificationModal';
 import { formatCurrency } from '../utils/formatCurrency';
 import { getGreeting } from '../utils/helpers';
-import './Home.css';
+import { ui } from '../utils/styles';
 
 const stagger = {
   hidden: {},
@@ -34,13 +42,23 @@ export default function Home() {
   const toast = useToast();
   const [showTestModal, setShowTestModal] = useState(false);
 
-  // Household Context
   const {
-    household, members, balances, chores, bills, shopping, activity,
-    loading, hasHousehold, error, refetchAll, toggleChore, createHousehold, joinHousehold,
+    household,
+    members,
+    balances,
+    chores,
+    bills,
+    shopping,
+    activity,
+    loading,
+    hasHousehold,
+    error,
+    refetchAll,
+    toggleChore,
+    createHousehold,
+    joinHousehold,
   } = useHousehold();
 
-  // Setup / Join modals for users without a household
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showJoinModal, setShowJoinModal] = useState(false);
   const [flatName, setFlatName] = useState('');
@@ -108,106 +126,95 @@ export default function Home() {
     }
   }
 
-  // Calculate what you owe from verified ledger balances
   const totalOwed = balances?.youOwe ?? 0;
-
-  const todayChores = (chores || []).filter(c => c.section === 'today' || !c.section);
-  const upcomingBill = (bills || []).find(b => b.status === 'due-soon') || (bills || []).find(b => b.status === 'overdue') || (bills || []).find(b => b.status !== 'paid');
-  const pendingShopping = (shopping || []).filter(s => !s.done);
+  const todayChores = (chores || []).filter((c) => c.section === 'today' || !c.section);
+  const upcomingBill =
+    (bills || []).find((b) => b.status === 'due-soon') ||
+    (bills || []).find((b) => b.status === 'overdue') ||
+    (bills || []).find((b) => b.status !== 'paid');
+  const pendingShopping = (shopping || []).filter((s) => !s.done);
 
   return (
-    <div className="page">
+    <div className={ui.page}>
       <motion.div variants={stagger} initial="hidden" animate="show">
-
-        {/* Header */}
-        <motion.div variants={fadeUp} className="home-header">
+        <motion.div variants={fadeUp} className="flex items-start justify-between gap-3 mb-5">
           <div>
-            <p className="home-header__greeting">{getGreeting()}, {userName}</p>
-            <h1 className="home-header__title">Here's what's happening<br />at home.</h1>
+            <p className="text-[13px] text-sage-gray mb-1">
+              {getGreeting()}, {userName}
+            </p>
+            <h1 className="text-[20px] font-extrabold text-charcoal leading-[1.3]">
+              Here's what's happening
+              <br />
+              at home.
+            </h1>
           </div>
-          <div className="home-header__actions">
+          <div className="flex items-center gap-2 shrink-0">
             <button
-              className="btn btn--secondary btn--sm"
+              type="button"
+              className={`${ui.btnSecondary} ${ui.btnSm} !px-2.5 !py-1.5 !text-[11px] !font-bold !rounded-[10px]`}
               onClick={() => setShowTestModal(true)}
-              style={{ padding: '6px 10px', fontSize: 11, fontWeight: 700, borderRadius: 10, display: 'flex', alignItems: 'center', gap: 4 }}
               title="Test Notifications"
             >
-              <Sparkles size={13} style={{ color: 'var(--terracotta)' }} />
+              <Sparkles size={13} className="text-terracotta" />
               <span>Test</span>
             </button>
             <button
-              className="home-header__bell"
+              type="button"
+              className="w-9 h-9 rounded-full bg-secondary hover:bg-border flex items-center justify-center relative text-charcoal transition-colors"
               onClick={toggleNotificationCenter}
               aria-label={`Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
             >
               <Bell size={16} />
               {unreadCount > 0 && (
-                <span className="home-header__badge">
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 bg-terracotta text-white rounded-lg text-[10px] font-extrabold flex items-center justify-center px-1 border-[1.5px] border-background">
                   {unreadCount > 9 ? '9+' : unreadCount}
                 </span>
               )}
             </button>
-            <button onClick={() => navigate('/profile')} aria-label="Profile">
+            <button type="button" onClick={() => navigate('/profile')} aria-label="Profile">
               <Avatar name={userName} size="sm" />
             </button>
           </div>
         </motion.div>
 
-        {/* ─── Loading skeleton ─── */}
         {loading && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="flex flex-col gap-2.5">
             <SkeletonCard lines={2} />
             <SkeletonCard lines={3} />
           </div>
         )}
 
-        {/* ─── Error state ─── */}
         {!loading && error && !hasHousehold && (
-          <motion.div variants={fadeUp} className="card" style={{ padding: '24px 20px', marginBottom: 20, textAlign: 'center' }}>
-            <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--charcoal)', marginBottom: 6 }}>
-              Could not load your household
-            </p>
-            <p style={{ fontSize: 12, color: 'var(--sage-gray)', marginBottom: 14 }}>{error}</p>
-            <button className="btn btn--primary btn--sm" onClick={refetchAll}>
+          <motion.div variants={fadeUp} className={`${ui.card} px-5 py-6 mb-5 text-center`}>
+            <p className="text-[14px] font-semibold text-charcoal mb-1.5">Could not load your household</p>
+            <p className="text-[12px] text-sage-gray mb-3.5">{error}</p>
+            <button type="button" className={`${ui.btnPrimary} ${ui.btnSm}`} onClick={refetchAll}>
               Retry
             </button>
           </motion.div>
         )}
 
-        {/* ─── If User has NO household yet ─── */}
         {!hasHousehold && !loading && !error && (
-          <motion.div variants={fadeUp} className="card" style={{ padding: '24px 20px', marginBottom: 20, textAlign: 'center' }}>
-            <div style={{
-              width: 52,
-              height: 52,
-              borderRadius: 16,
-              background: 'rgba(36, 59, 54, 0.1)',
-              color: 'var(--forest)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: '0 auto 16px auto',
-            }}>
+          <motion.div variants={fadeUp} className={`${ui.card} px-5 py-6 mb-5 text-center`}>
+            <div className="w-[52px] h-[52px] rounded-2xl bg-forest/10 text-forest flex items-center justify-center mx-auto mb-4">
               <HomeIcon size={26} />
             </div>
-            <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--charcoal)', marginBottom: 6 }}>
-              Welcome to Dwellio, {userName}!
-            </h2>
-            <p style={{ fontSize: 13, color: 'var(--sage-gray)', maxWidth: 320, margin: '0 auto 20px auto', lineHeight: 1.5 }}>
+            <h2 className="text-[18px] font-bold text-charcoal mb-1.5">Welcome to Dwellio, {userName}!</h2>
+            <p className="text-[13px] text-sage-gray max-w-[320px] mx-auto mb-5 leading-normal">
               To start splitting expenses, managing chores, and receiving flatmate alerts, join or create your flat.
             </p>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
-                className="btn btn--primary"
-                style={{ padding: '12px 10px', fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                type="button"
+                className={`${ui.btnPrimary} !py-3 !px-2.5 !text-[13px]`}
                 onClick={() => setShowCreateModal(true)}
               >
                 <Plus size={15} /> Create Flat
               </button>
               <button
-                className="btn btn--secondary"
-                style={{ padding: '12px 10px', fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                type="button"
+                className={`${ui.btnSecondary} !py-3 !px-2.5 !text-[13px]`}
                 onClick={() => setShowJoinModal(true)}
               >
                 <KeyRound size={15} /> Join with Code
@@ -216,67 +223,92 @@ export default function Home() {
           </motion.div>
         )}
 
-        {/* ─── If User HAS a household ─── */}
         {hasHousehold && household && (
           <>
-            {/* Household switcher / banner */}
             <motion.button
               variants={fadeUp}
-              className="home-household card"
+              type="button"
+              className={`${ui.card} flex items-center justify-between px-4 py-3 mb-3 w-full text-left hover:border-forest`}
               onClick={() => navigate('/people')}
             >
-              <div className="home-household__left">
-                <div className="home-household__icon">{household.shortName || 'FL'}</div>
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg bg-forest text-white flex items-center justify-center text-[11px] font-bold shrink-0">
+                  {household.shortName || 'FL'}
+                </div>
                 <div>
-                  <p className="home-household__name">{household.name}</p>
-                  <p className="home-household__meta">{(members || []).length} {members?.length === 1 ? 'member' : 'members'}</p>
+                  <p className="text-[13px] font-semibold text-charcoal">{household.name}</p>
+                  <p className="text-[11px] text-sage-gray mt-px">
+                    {(members || []).length} {members?.length === 1 ? 'member' : 'members'}
+                  </p>
                 </div>
               </div>
-              <ChevronRight size={16} className="home-household__chevron" />
+              <ChevronRight size={16} className="text-sage-gray" />
             </motion.button>
 
-            {/* Attention banner — money owed */}
             {totalOwed > 0 && (
-              <motion.div variants={fadeUp} className="home-banner">
+              <motion.div
+                variants={fadeUp}
+                className="rounded-[14px] p-4 mb-2.5 flex items-start justify-between gap-3 bg-forest text-ivory"
+              >
                 <div>
-                  <p className="home-banner__label">You owe</p>
-                  <p className="home-banner__amount">{formatCurrency(Math.round(totalOwed))}</p>
-                  <p className="home-banner__sub">across unsettled expenses · settle up</p>
+                  <p className="text-[11px] font-medium opacity-70 mb-1">You owe</p>
+                  <p className="text-[24px] font-extrabold">{formatCurrency(Math.round(totalOwed))}</p>
+                  <p className="text-[11px] opacity-65 mt-1">across unsettled expenses · settle up</p>
                 </div>
-                <button className="home-banner__btn" onClick={() => navigate('/expenses')}>
+                <button
+                  type="button"
+                  className="flex items-center gap-1 px-3.5 py-[7px] rounded-lg bg-white/15 hover:bg-white/25 text-white text-[12px] font-semibold shrink-0 mt-1 transition-colors"
+                  onClick={() => navigate('/expenses')}
+                >
                   View <ArrowRight size={12} />
                 </button>
               </motion.div>
             )}
 
-            {/* Upcoming bill */}
             {upcomingBill && (
-              <motion.button variants={fadeUp} className="home-bill card" onClick={() => navigate('/bills')}>
-                <div className="home-bill__icon">
-                  <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+              <motion.button
+                variants={fadeUp}
+                type="button"
+                className={`${ui.card} flex items-center gap-3 px-4 py-3 mb-2.5 w-full text-left hover:border-terracotta`}
+                onClick={() => navigate('/bills')}
+              >
+                <div className="w-8 h-8 rounded-lg bg-terracotta/12 text-terracotta flex items-center justify-center shrink-0">
+                  <svg
+                    width={14}
+                    height={14}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+                  </svg>
                 </div>
-                <div className="home-bill__text">
-                  <p className="home-bill__name">{upcomingBill.name} bill due</p>
-                  <p className="home-bill__meta">{formatCurrency(upcomingBill.amount)} · {formatBillDueText(upcomingBill)}</p>
+                <div className="flex-1">
+                  <p className="text-[13px] font-semibold text-charcoal">{upcomingBill.name} bill due</p>
+                  <p className="text-[11px] text-sage-gray mt-px">
+                    {formatCurrency(upcomingBill.amount)} · {formatBillDueText(upcomingBill)}
+                  </p>
                 </div>
-                <ChevronRight size={16} className="home-household__chevron" />
+                <ChevronRight size={16} className="text-sage-gray" />
               </motion.button>
             )}
 
-            {/* Today's chores */}
-            <motion.div variants={fadeUp} className="card home-section">
-              <div className="card__header">
-                <span className="card__header-title">
-                  <CheckSquare size={14} style={{ color: 'var(--sage-gray)' }} />
+            <motion.div variants={fadeUp} className={`${ui.card} mb-2.5`}>
+              <div className={ui.cardHeader}>
+                <span className={ui.cardHeaderTitle}>
+                  <CheckSquare size={14} className="text-sage-gray" />
                   Today's chores
                 </span>
-                <button className="card__header-action" onClick={() => navigate('/chores')}>
+                <button type="button" className={ui.cardHeaderAction} onClick={() => navigate('/chores')}>
                   See all <ChevronRight size={12} />
                 </button>
               </div>
               {todayChores.length === 0 ? (
-                <div style={{ padding: '20px 16px', textAlign: 'center' }}>
-                  <p style={{ fontSize: 13, color: 'var(--sage-gray)' }}>Nothing needs doing today ✓</p>
+                <div className="py-5 px-4 text-center">
+                  <p className="text-[13px] text-sage-gray">Nothing needs doing today ✓</p>
                 </div>
               ) : (
                 todayChores.map((chore, i) => {
@@ -284,93 +316,128 @@ export default function Home() {
                     (chore.assigneeId && currentUserId && chore.assigneeId.toString() === currentUserId) ||
                     chore.assignee === userName;
                   return (
-                  <button
-                    key={chore.id}
-                    className="card__row home-chore"
-                    onClick={() => handleToggleChore(chore.id)}
-                    style={{ borderBottom: i < todayChores.length - 1 ? '1px solid var(--border)' : 'none' }}
-                  >
-                    <div className={`home-chore__check ${chore.done ? 'home-chore__check--done' : ''}`}>
-                      {chore.done && (
-                        <svg width="10" height="8" viewBox="0 0 10 8" fill="none">
-                          <path d="M1 4l2.5 2.5L9 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                      )}
-                    </div>
-                    <span className={`home-chore__label ${chore.done ? 'home-chore__label--done' : ''}`}>
-                      {chore.label}
-                    </span>
-                    <span className="home-chore__assignee">{isMyChore ? 'You' : chore.assignee}</span>
-                  </button>
+                    <button
+                      type="button"
+                      key={chore.id}
+                      className={`flex items-center gap-3 px-4 py-3 w-full text-left cursor-pointer hover:bg-secondary transition-colors ${
+                        i < todayChores.length - 1 ? 'border-b border-border' : ''
+                      }`}
+                      onClick={() => handleToggleChore(chore.id)}
+                    >
+                      <div
+                        className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all duration-200 ${
+                          chore.done ? 'bg-success border-success' : 'border-border'
+                        }`}
+                      >
+                        {chore.done && (
+                          <svg width="10" height="8" viewBox="0 0 10 8" fill="none">
+                            <path
+                              d="M1 4l2.5 2.5L9 1"
+                              stroke="white"
+                              strokeWidth="1.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                        )}
+                      </div>
+                      <span
+                        className={`text-[13px] flex-1 transition-all duration-200 ${
+                          chore.done ? 'line-through text-sage-gray' : 'text-charcoal'
+                        }`}
+                      >
+                        {chore.label}
+                      </span>
+                      <span className="text-[11px] text-sage-gray shrink-0">
+                        {isMyChore ? 'You' : chore.assignee}
+                      </span>
+                    </button>
                   );
                 })
               )}
             </motion.div>
 
-            {/* Shopping preview */}
             {pendingShopping.length > 0 && (
-              <motion.div variants={fadeUp} className="card home-section">
-                <div className="card__header">
-                  <span className="card__header-title">
-                    <ShoppingCart size={14} style={{ color: 'var(--sage-gray)' }} />
+              <motion.div variants={fadeUp} className={`${ui.card} mb-2.5`}>
+                <div className={ui.cardHeader}>
+                  <span className={ui.cardHeaderTitle}>
+                    <ShoppingCart size={14} className="text-sage-gray" />
                     Shopping list
                   </span>
-                  <button className="card__header-action" onClick={() => navigate('/shopping')}>
+                  <button type="button" className={ui.cardHeaderAction} onClick={() => navigate('/shopping')}>
                     See all <ChevronRight size={12} />
                   </button>
                 </div>
-                <div className="home-shopping-chips">
-                  {pendingShopping.slice(0, 5).map(item => (
-                    <span key={item.id} className="home-shopping-chip">
-                      {item.label}{item.quantity ? ` ${item.quantity}` : ''}
+                <div className="px-4 py-3 flex flex-wrap gap-1.5">
+                  {pendingShopping.slice(0, 5).map((item) => (
+                    <span
+                      key={item.id}
+                      className="text-[12px] px-3 py-[5px] rounded-full bg-secondary text-charcoal font-medium"
+                    >
+                      {item.label}
+                      {item.quantity ? ` ${item.quantity}` : ''}
                     </span>
                   ))}
                   {pendingShopping.length > 5 && (
-                    <span className="home-shopping-chip home-shopping-chip--more">+{pendingShopping.length - 5} more</span>
+                    <span className="text-[12px] px-3 py-[5px] rounded-full bg-secondary text-sage-gray font-medium">
+                      +{pendingShopping.length - 5} more
+                    </span>
                   )}
-                  <button className="home-shopping-add" onClick={() => navigate('/shopping')}>
+                  <button
+                    type="button"
+                    className="text-[12px] px-3 py-[5px] rounded-full border border-dashed border-border text-sage-gray flex items-center gap-1 font-medium hover:border-forest hover:text-forest transition-colors"
+                    onClick={() => navigate('/shopping')}
+                  >
                     <Plus size={10} /> Add item
                   </button>
                 </div>
               </motion.div>
             )}
 
-            {/* Quick actions */}
-            <motion.div variants={fadeUp} className="home-section">
-              <p className="home-quick-label">Quick actions</p>
-              <div className="home-quick-grid">
+            <motion.div variants={fadeUp} className="mb-2.5">
+              <p className="text-[11px] font-semibold text-sage-gray uppercase tracking-[0.5px] mb-2.5">
+                Quick actions
+              </p>
+              <div className="grid grid-cols-2 min-[380px]:grid-cols-4 gap-2">
                 {[
                   { icon: '₹', label: 'Add expense', path: '/expenses' },
                   { icon: '⚡', label: 'Pay bill', path: '/bills' },
                   { icon: '✓', label: 'Add chore', path: '/chores' },
                   { icon: '🛒', label: 'Add item', path: '/shopping' },
-                ].map(action => (
-                  <button key={action.label} className="home-quick-btn" onClick={() => navigate(action.path)}>
-                    <div className="home-quick-icon">{action.icon}</div>
-                    <span className="home-quick-text">{action.label}</span>
+                ].map((action) => (
+                  <button
+                    type="button"
+                    key={action.label}
+                    className="flex flex-col items-center gap-2 py-3 px-2 rounded-xl bg-card border border-border hover:border-forest hover:bg-secondary transition-all duration-150"
+                    onClick={() => navigate(action.path)}
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center text-[14px]">
+                      {action.icon}
+                    </div>
+                    <span className="text-[11px] font-medium text-charcoal">{action.label}</span>
                   </button>
                 ))}
               </div>
             </motion.div>
 
-            {/* Recent activity */}
             {(activity || []).length > 0 && (
-              <motion.div variants={fadeUp} className="card home-section">
-                <div className="card__header">
-                  <span className="card__header-title">
-                    <Clock size={14} style={{ color: 'var(--sage-gray)' }} />
+              <motion.div variants={fadeUp} className={`${ui.card} mb-2.5`}>
+                <div className={ui.cardHeader}>
+                  <span className={ui.cardHeaderTitle}>
+                    <Clock size={14} className="text-sage-gray" />
                     Recent activity
                   </span>
                 </div>
                 {activity.slice(0, 5).map((item, i) => (
                   <div
                     key={item.id || i}
-                    className="card__row"
-                    style={{ borderBottom: i < Math.min(activity.length, 5) - 1 ? '1px solid var(--border)' : 'none' }}
+                    className={`flex items-center gap-3 px-4 py-3 ${
+                      i < Math.min(activity.length, 5) - 1 ? 'border-b border-border' : ''
+                    }`}
                   >
                     <Avatar name={item.avatar || item.text?.split(' ')[0] || 'Member'} size="xs" />
-                    <p style={{ flex: 1, fontSize: 13, color: 'var(--charcoal)', lineHeight: 1.4 }}>{item.text}</p>
-                    <span style={{ fontSize: 11, color: 'var(--sage-gray)', flexShrink: 0 }}>{item.time || 'Recent'}</span>
+                    <p className="flex-1 text-[13px] text-charcoal leading-[1.4]">{item.text}</p>
+                    <span className="text-[11px] text-sage-gray shrink-0">{item.time || 'Recent'}</span>
                   </div>
                 ))}
               </motion.div>
@@ -379,43 +446,41 @@ export default function Home() {
         )}
       </motion.div>
 
-      {/* Create Flat Modal */}
       <Modal isOpen={showCreateModal} onClose={() => setShowCreateModal(false)} title="Create a New Flat">
-        <form onSubmit={handleCreateFlat} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="form-group">
-            <label className="input-label">Flat / House Name *</label>
+        <form onSubmit={handleCreateFlat} className="flex flex-col gap-3">
+          <div>
+            <label className={ui.label}>Flat / House Name *</label>
             <input
-              className="input"
+              className={ui.input}
               placeholder="e.g. The Green House"
               value={flatName}
-              onChange={e => setFlatName(e.target.value)}
+              onChange={(e) => setFlatName(e.target.value)}
               autoFocus
               required
             />
           </div>
-          <div className="form-group">
-            <label className="input-label">Short Code (2–5 letters)</label>
+          <div>
+            <label className={ui.label}>Short Code (2–5 letters)</label>
             <input
-              className="input"
+              className={ui.input}
               placeholder="e.g. GH"
               maxLength={5}
               value={shortName}
-              onChange={e => setShortName(e.target.value.toUpperCase())}
+              onChange={(e) => setShortName(e.target.value.toUpperCase())}
             />
           </div>
-          <div className="form-group">
-            <label className="input-label">Location / City</label>
+          <div>
+            <label className={ui.label}>Location / City</label>
             <input
-              className="input"
+              className={ui.input}
               placeholder="e.g. Mumbai, Maharashtra"
               value={locationName}
-              onChange={e => setLocationName(e.target.value)}
+              onChange={(e) => setLocationName(e.target.value)}
             />
           </div>
           <button
             type="submit"
-            className="btn btn--primary"
-            style={{ padding: '12px', marginTop: 8 }}
+            className={`${ui.btnPrimary} py-3 mt-2`}
             disabled={submittingSetup || !flatName.trim()}
           >
             {submittingSetup ? 'Creating...' : 'Create Household'}
@@ -423,28 +488,25 @@ export default function Home() {
         </form>
       </Modal>
 
-      {/* Join Flat Modal */}
       <Modal isOpen={showJoinModal} onClose={() => setShowJoinModal(false)} title="Join an Existing Flat">
-        <form onSubmit={handleJoinFlat} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <p style={{ fontSize: 13, color: 'var(--sage-gray)', margin: 0 }}>
+        <form onSubmit={handleJoinFlat} className="flex flex-col gap-3">
+          <p className="text-[13px] text-sage-gray m-0">
             Ask your flatmate for their flat invite code (e.g. <code>GH-1234</code>).
           </p>
-          <div className="form-group">
-            <label className="input-label">Invite Code *</label>
+          <div>
+            <label className={ui.label}>Invite Code *</label>
             <input
-              className="input"
+              className={`${ui.input} tracking-[2px] font-bold text-center !text-[16px]`}
               placeholder="e.g. GH-1234"
               value={inviteCodeInput}
-              onChange={e => setInviteCodeInput(e.target.value.toUpperCase())}
+              onChange={(e) => setInviteCodeInput(e.target.value)}
               autoFocus
               required
-              style={{ letterSpacing: 2, fontWeight: 700, textAlign: 'center', fontSize: 16 }}
             />
           </div>
           <button
             type="submit"
-            className="btn btn--primary"
-            style={{ padding: '12px', marginTop: 8 }}
+            className={`${ui.btnPrimary} py-3 mt-2`}
             disabled={submittingSetup || !inviteCodeInput.trim()}
           >
             {submittingSetup ? 'Joining...' : 'Join Household'}
@@ -452,10 +514,7 @@ export default function Home() {
         </form>
       </Modal>
 
-      <TestNotificationModal
-        isOpen={showTestModal}
-        onClose={() => setShowTestModal(false)}
-      />
+      <TestNotificationModal isOpen={showTestModal} onClose={() => setShowTestModal(false)} />
     </div>
   );
 }

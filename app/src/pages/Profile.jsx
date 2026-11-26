@@ -11,6 +11,7 @@ import Avatar from '../components/ui/Avatar';
 import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import TestNotificationModal from '../components/ui/TestNotificationModal';
+import { ui } from '../utils/styles';
 
 export default function Profile() {
   const { user, logout, updateProfile, changePassword, deleteAccount } = useAuth();
@@ -322,90 +323,79 @@ export default function Profile() {
   ];
 
   return (
-    <div className="page">
+    <div className={ui.page}>
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
-        <h1 className="page-header__title" style={{ marginBottom: 20 }}>
-          Profile
-        </h1>
+        <h1 className={`${ui.pageTitle} mb-5`}>Profile</h1>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 28 }}>
+        <div className="flex items-center gap-4 mb-7">
           <Avatar name={user?.name || 'Roommate'} size="xl" />
-          <div>
-            <p style={{ fontSize: 16, fontWeight: 700, color: 'var(--charcoal)' }}>{user?.name || 'Roommate'}</p>
-            <p style={{ fontSize: 13, color: 'var(--sage-gray)' }}>{user?.email || ''}</p>
-            <p style={{ fontSize: 11, color: 'var(--sage-gray)', marginTop: 2 }}>
+          <div className="min-w-0">
+            <p className="text-[16px] font-bold text-charcoal truncate">{user?.name || 'Roommate'}</p>
+            <p className="text-[13px] text-sage-gray truncate">{user?.email || ''}</p>
+            <p className="text-[11px] text-sage-gray mt-0.5 truncate">
               {household ? `${household.name} · ${user?.role || 'Member'}` : 'No Household Connected'}
             </p>
           </div>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="flex flex-col gap-3">
           {sections.map((section) => {
             const SectionIcon = section.icon;
             return (
-              <div key={section.title} className="card">
-                <div className="card__header" style={{ padding: '10px 16px' }}>
-                  <span
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      fontSize: 11,
-                      fontWeight: 600,
-                      color: 'var(--sage-gray)',
-                      textTransform: 'uppercase',
-                      letterSpacing: 0.5,
-                    }}
-                  >
+              <div key={section.title} className={ui.card}>
+                <div className={`${ui.cardHeader} !py-2.5 !px-4`}>
+                  <span className="flex items-center gap-1.5 text-[11px] font-semibold text-sage-gray uppercase tracking-[0.5px]">
                     <SectionIcon size={12} /> {section.title}
                   </span>
                 </div>
                 {section.items.map((item) => (
                   <div
                     key={item.label}
-                    className="card__row"
-                    style={{ cursor: item.action ? 'pointer' : 'default', padding: '12px 16px' }}
+                    className={`${ui.cardRow} ${item.action ? 'cursor-pointer hover:bg-secondary/40' : 'cursor-default'} transition-colors`}
                     onClick={() => {
                       if (item.action) item.action();
                     }}
                   >
-                    <div style={{ flex: 1 }}>
-                      <p style={{ fontSize: 13, fontWeight: 500, color: item.danger ? 'var(--danger)' : 'var(--charcoal)' }}>
+                    <div className="flex-1 min-w-0">
+                      <p className={`text-[13px] font-medium ${item.danger ? 'text-danger' : 'text-charcoal'}`}>
                         {item.label}
                       </p>
-                      {item.sub && <p style={{ fontSize: 11, color: 'var(--sage-gray)', marginTop: 2 }}>{item.sub}</p>}
+                      {item.sub && <p className="text-[11px] text-sage-gray mt-0.5 break-words">{item.sub}</p>}
                     </div>
-                    {item.toggle ? (
-                      <button
-                        className={`toggle ${
-                          (item.customToggle ? item.toggleState : toggles[item.prefKey]) ? 'toggle--on' : 'toggle--off'
-                        }`}
-                        onClick={() => (item.customToggle ? item.customToggle() : handleTogglePref(item.prefKey))}
-                        role="switch"
-                        aria-checked={item.customToggle ? item.toggleState : toggles[item.prefKey]}
-                        aria-label={item.label}
-                      >
-                        <div className="toggle__knob" />
-                      </button>
-                    ) : item.showTheme ? (
-                      <div style={{ display: 'flex', gap: 4 }}>
+                    {item.toggle ? (() => {
+                      const isOn = !!(item.customToggle ? item.toggleState : toggles[item.prefKey]);
+                      return (
                         <button
-                          className={`chip ${!darkMode ? 'chip--active' : 'chip--inactive'}`}
+                          className={`${ui.toggleBase} ${isOn ? 'bg-forest' : 'bg-border'}`}
+                          onClick={() => (item.customToggle ? item.customToggle() : handleTogglePref(item.prefKey))}
+                          role="switch"
+                          aria-checked={isOn}
+                          aria-label={item.label}
+                        >
+                          <div className={`${ui.toggleKnobBase} ${isOn ? 'left-[19px]' : 'left-[3px]'}`} />
+                        </button>
+                      );
+                    })() : item.showTheme ? (
+                      <div className="flex gap-1 shrink-0">
+                        <button
+                          className={`${ui.chipBase} !text-[11px] !px-2.5 !py-1 ${
+                            !darkMode ? ui.chipActive : ui.chipInactive
+                          }`}
                           onClick={() => handleTheme(false)}
-                          style={{ fontSize: 11, padding: '4px 10px', display: 'flex', alignItems: 'center', gap: 4 }}
                         >
                           <Sun size={11} /> Light
                         </button>
                         <button
-                          className={`chip ${darkMode ? 'chip--active' : 'chip--inactive'}`}
+                          className={`${ui.chipBase} !text-[11px] !px-2.5 !py-1 ${
+                            darkMode ? ui.chipActive : ui.chipInactive
+                          }`}
                           onClick={() => handleTheme(true)}
-                          style={{ fontSize: 11, padding: '4px 10px', display: 'flex', alignItems: 'center', gap: 4 }}
                         >
                           <Moon size={11} /> Dark
                         </button>
                       </div>
                     ) : item.noAction ? null : (
-                      <ChevronRight size={14} style={{ color: 'var(--sage-gray)' }} />
+                      <ChevronRight size={14} className="text-sage-gray shrink-0" />
                     )}
                   </div>
                 ))}
@@ -416,35 +406,20 @@ export default function Profile() {
 
         <button
           onClick={() => setShowLogout(true)}
-          style={{
-            width: '100%',
-            marginTop: 14,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
-            padding: '12px',
-            borderRadius: 14,
-            border: '1px solid var(--border)',
-            fontSize: 13,
-            fontWeight: 500,
-            color: 'var(--danger)',
-          }}
+          className="w-full mt-3.5 flex items-center justify-center gap-2 p-3 rounded-[14px] border border-border bg-card hover:bg-secondary/60 text-[13px] font-medium text-danger transition-colors cursor-pointer"
         >
           <LogOut size={14} /> Sign out
         </button>
 
-        <p style={{ textAlign: 'center', fontSize: 11, color: 'var(--sage-gray)', marginTop: 20 }}>
-          dwellio · made with care
-        </p>
+        <p className="text-center text-[11px] text-sage-gray mt-5">dwellio · made with care</p>
       </motion.div>
 
       <Modal isOpen={showEditProfile} onClose={() => setShowEditProfile(false)} title="Edit personal info" size="sm">
-        <form onSubmit={handleSaveProfile} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="input-label">Display Name</label>
+        <form onSubmit={handleSaveProfile} className="flex flex-col gap-3">
+          <div>
+            <label className={ui.label}>Display Name</label>
             <input
-              className="input"
+              className={ui.input}
               value={profileName}
               onChange={(e) => setProfileName(e.target.value)}
               minLength={2}
@@ -452,98 +427,98 @@ export default function Profile() {
               required
             />
           </div>
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="input-label">Email</label>
-            <input className="input" value={user?.email || ''} disabled style={{ opacity: 0.65 }} />
+          <div>
+            <label className={ui.label}>Email</label>
+            <input className={`${ui.input} opacity-65`} value={user?.email || ''} disabled />
           </div>
-          <button type="submit" className="btn btn--primary" style={{ padding: 11 }} disabled={saving}>
+          <button type="submit" className={`${ui.btnPrimary} py-[11px]`} disabled={saving}>
             {saving ? 'Saving...' : 'Save changes'}
           </button>
         </form>
       </Modal>
 
       <Modal isOpen={showChangePassword} onClose={() => setShowChangePassword(false)} title="Change password" size="sm">
-        <form onSubmit={handleChangePassword} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="input-label">Current Password</label>
+        <form onSubmit={handleChangePassword} className="flex flex-col gap-2.5">
+          <div>
+            <label className={ui.label}>Current Password</label>
             <input
               type="password"
-              className="input"
+              className={ui.input}
               value={currentPwd}
               onChange={(e) => setCurrentPwd(e.target.value)}
               required
             />
           </div>
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="input-label">New Password</label>
+          <div>
+            <label className={ui.label}>New Password</label>
             <input
               type="password"
-              className="input"
+              className={ui.input}
               placeholder="At least 8 characters"
               value={newPwd}
               onChange={(e) => setNewPwd(e.target.value)}
               required
             />
           </div>
-          <div className="form-group" style={{ marginBottom: 4 }}>
-            <label className="input-label">Confirm New Password</label>
+          <div className="mb-1">
+            <label className={ui.label}>Confirm New Password</label>
             <input
               type="password"
-              className="input"
+              className={ui.input}
               value={confirmPwd}
               onChange={(e) => setConfirmPwd(e.target.value)}
               required
             />
           </div>
-          <button type="submit" className="btn btn--primary" style={{ padding: 11 }} disabled={saving}>
+          <button type="submit" className={`${ui.btnPrimary} py-[11px]`} disabled={saving}>
             {saving ? 'Updating...' : 'Update password'}
           </button>
         </form>
       </Modal>
 
       <Modal isOpen={showPrivacyModal} onClose={() => setShowPrivacyModal(false)} title="Data & Privacy" size="sm">
-        <p style={{ fontSize: 13, color: 'var(--sage-gray)', lineHeight: 1.5, marginBottom: 14 }}>
+        <p className="text-[13px] text-sage-gray leading-relaxed mb-3.5">
           Your expenses, bills, chores, shopping items, and announcements are strictly isolated to members of your household.
         </p>
-        <button className="btn btn--primary" style={{ width: '100%', padding: 11 }} onClick={handleExportData}>
+        <button className={`${ui.btnPrimary} w-full py-[11px]`} onClick={handleExportData}>
           <Download size={14} /> Export Household JSON Summary
         </button>
       </Modal>
 
       <Modal isOpen={showDeleteAccount} onClose={() => setShowDeleteAccount(false)} title="Delete account" size="sm">
-        <form onSubmit={handleDeleteAccount} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <p style={{ fontSize: 13, color: 'var(--danger)', lineHeight: 1.45 }}>
+        <form onSubmit={handleDeleteAccount} className="flex flex-col gap-3">
+          <p className="text-[13px] text-danger leading-snug">
             This permanently deletes your Dwellio account and removes you from your household. Enter your password to confirm.
           </p>
           <input
             type="password"
-            className="input"
+            className={ui.input}
             placeholder="Your current password"
             value={deletePwd}
             onChange={(e) => setDeletePwd(e.target.value)}
             required
           />
-          <button type="submit" className="btn btn--danger" style={{ padding: 11 }} disabled={saving}>
+          <button type="submit" className={`${ui.btnDanger} py-[11px]`} disabled={saving}>
             {saving ? 'Deleting...' : 'Permanently delete account'}
           </button>
         </form>
       </Modal>
 
       <Modal isOpen={showFeedbackModal} onClose={() => setShowFeedbackModal(false)} title="Send feedback" size="sm">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <p style={{ fontSize: 12.5, color: 'var(--sage-gray)', lineHeight: 1.45 }}>
+        <div className="flex flex-col gap-3">
+          <p className="text-[12.5px] text-sage-gray leading-snug">
             Describe an issue or feature suggestion below to copy a clean feedback summary with app diagnostics.
           </p>
           <textarea
             rows={4}
-            className="input"
+            className={ui.input}
             placeholder="Share your thoughts..."
             value={feedbackText}
             onChange={(e) => setFeedbackText(e.target.value)}
           />
           <button
             type="button"
-            className="btn btn--primary"
+            className={ui.btnPrimary}
             disabled={!feedbackText.trim()}
             onClick={() => {
               const summary = `Dwellio v1.0.0 (${isStandalone ? 'PWA' : 'Web'})\nFeedback: ${feedbackText.trim()}`;

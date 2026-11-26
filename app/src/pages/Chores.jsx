@@ -9,7 +9,7 @@ import Avatar from '../components/ui/Avatar';
 import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import EmptyState from '../components/ui/EmptyState';
-import './Chores.css';
+import { ui } from '../utils/styles';
 
 function AddChoreModal({ isOpen, onClose, onAdd, currentTab }) {
   const { members } = useHousehold();
@@ -64,20 +64,20 @@ function AddChoreModal({ isOpen, onClose, onAdd, currentTab }) {
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Add chore">
-      <div className="form-group">
-        <label className="input-label">Task</label>
+      <div className={ui.formGroup}>
+        <label className={ui.label}>Task</label>
         <input
           autoFocus
-          className="input"
+          className={ui.input}
           placeholder="What needs doing?"
           value={label}
           onChange={(e) => setLabel(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
         />
       </div>
-      <div className="form-group">
-        <label className="input-label">Assign to</label>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+      <div className={ui.formGroup}>
+        <label className={ui.label}>Assign to</label>
+        <div className="flex gap-1.5 flex-wrap">
           {memberList.map((m) => {
             const mId = getMemberId(m);
             const isSelf = currentUserId ? mId === currentUserId : m.name === currentUserName;
@@ -85,7 +85,7 @@ function AddChoreModal({ isOpen, onClose, onAdd, currentTab }) {
               <button
                 key={mId}
                 type="button"
-                className={`chip ${assigneeId === mId ? 'chip--active' : 'chip--inactive'}`}
+                className={`${ui.chipBase} ${assigneeId === mId ? ui.chipActive : ui.chipInactive}`}
                 onClick={() => setAssigneeId(mId)}
               >
                 {isSelf ? 'You' : m.name}
@@ -94,10 +94,10 @@ function AddChoreModal({ isOpen, onClose, onAdd, currentTab }) {
           })}
         </div>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-        <div className="form-group">
-          <label className="input-label">Schedule</label>
-          <div style={{ display: 'flex', gap: 6 }}>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className={ui.formGroup}>
+          <label className={ui.label}>Schedule</label>
+          <div className="flex gap-1.5 flex-wrap">
             {[
               { key: 'today', label: 'Today' },
               { key: 'house', label: 'Household' },
@@ -105,7 +105,7 @@ function AddChoreModal({ isOpen, onClose, onAdd, currentTab }) {
               <button
                 key={opt.key}
                 type="button"
-                className={`chip ${section === opt.key ? 'chip--active' : 'chip--inactive'}`}
+                className={`${ui.chipBase} ${section === opt.key ? ui.chipActive : ui.chipInactive}`}
                 onClick={() => setSection(opt.key)}
               >
                 {opt.label}
@@ -113,19 +113,18 @@ function AddChoreModal({ isOpen, onClose, onAdd, currentTab }) {
             ))}
           </div>
         </div>
-        <div className="form-group">
-          <label className="input-label">Due date</label>
+        <div className={ui.formGroup}>
+          <label className={ui.label}>Due date</label>
           <input
             type="date"
-            className="input"
+            className={ui.input}
             value={dueDate}
             onChange={(e) => setDueDate(e.target.value)}
           />
         </div>
       </div>
       <button
-        className="btn btn--primary"
-        style={{ width: '100%', padding: 12 }}
+        className={`${ui.btnPrimary} w-full py-3`}
         onClick={handleAdd}
         disabled={!label.trim() || submitting}
       >
@@ -152,9 +151,15 @@ function ChoreItem({ chore, onToggle, onDelete, canDelete, currentUserId, curren
     chore.assignee === 'You';
 
   return (
-    <motion.div layout className="chore-item" style={{ cursor: 'pointer' }} onClick={handleToggle}>
+    <motion.div
+      layout
+      className="flex items-center gap-3 px-4 py-3 w-full text-left border-b border-border last:border-b-0 hover:bg-secondary cursor-pointer transition-colors"
+      onClick={handleToggle}
+    >
       <motion.div
-        className={`chore-check ${chore.done ? 'chore-check--done' : ''}`}
+        className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all duration-150 ${
+          chore.done ? 'bg-success border-success' : 'border-border'
+        }`}
         animate={justCompleted ? { scale: [1, 1.3, 1] } : {}}
         transition={{ duration: 0.3 }}
       >
@@ -164,16 +169,21 @@ function ChoreItem({ chore, onToggle, onDelete, canDelete, currentUserId, curren
           </svg>
         )}
       </motion.div>
-      <span className={`chore-label ${chore.done ? 'chore-label--done' : ''}`}>{chore.label}</span>
-      <span style={{ fontSize: 11, color: 'var(--sage-gray)', marginRight: 4 }}>
+      <span
+        className={`text-[13px] flex-1 min-w-0 break-words transition-all duration-150 ${
+          chore.done ? 'line-through text-sage-gray' : 'text-charcoal'
+        }`}
+      >
+        {chore.label}
+      </span>
+      <span className="text-[11px] text-sage-gray mr-1 shrink-0">
         {isAssignedToUser ? 'You' : chore.assignee}
       </span>
       <Avatar name={chore.assignee || 'Roommate'} size="xs" />
       {canDelete && (
         <button
           type="button"
-          className="btn btn--ghost btn--sm"
-          style={{ padding: 4, marginLeft: 2 }}
+          className={`${ui.btnGhost} ${ui.btnSm} !p-1 ml-0.5`}
           onClick={(e) => {
             e.stopPropagation();
             onDelete(chore.id);
@@ -181,7 +191,7 @@ function ChoreItem({ chore, onToggle, onDelete, canDelete, currentUserId, curren
           aria-label={`Delete ${chore.label}`}
           title="Delete chore"
         >
-          <Trash2 size={13} style={{ color: 'var(--sage-gray)' }} />
+          <Trash2 size={13} className="text-sage-gray" />
         </button>
       )}
     </motion.div>
@@ -261,7 +271,7 @@ export default function Chores() {
 
   if (!loading && !hasHousehold) {
     return (
-      <div className="page">
+      <div className={ui.page}>
         <EmptyState
           icon="🏠"
           title="Join or create a household first"
@@ -274,28 +284,28 @@ export default function Chores() {
   }
 
   return (
-    <div className="page">
+    <div className={ui.page}>
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
-        <div className="page-header">
+        <div className={ui.pageHeader}>
           <div>
-            <h1 className="page-header__title">Chores</h1>
-            <p className="page-header__sub">
+            <h1 className={ui.pageTitle}>Chores</h1>
+            <p className={ui.pageSub}>
               {todayDone} of {todayTotal} done today
             </p>
           </div>
-          <button className="btn btn--primary" onClick={() => setShowAdd(true)}>
+          <button className={ui.btnPrimary} onClick={() => setShowAdd(true)}>
             <Plus size={14} /> Add
           </button>
         </div>
 
-        <div className="progress-bar" style={{ marginBottom: 16 }}>
+        <div className="h-1.5 rounded-full bg-secondary overflow-hidden mb-4">
           <div
-            className="progress-bar__fill"
+            className="h-full rounded-full bg-forest transition-[width] duration-400"
             style={{ width: todayTotal > 0 ? `${(todayDone / todayTotal) * 100}%` : '0%' }}
           />
         </div>
 
-        <div style={{ display: 'flex', gap: 6, marginBottom: 16 }}>
+        <div className="flex gap-1.5 flex-wrap mb-4">
           {[
             { key: 'today', label: 'Today' },
             { key: 'mine', label: 'My chores' },
@@ -303,7 +313,7 @@ export default function Chores() {
           ].map((t) => (
             <button
               key={t.key}
-              className={`chip ${tab === t.key ? 'chip--active' : 'chip--inactive'}`}
+              className={`${ui.chipBase} ${tab === t.key ? ui.chipActive : ui.chipInactive}`}
               onClick={() => setTab(t.key)}
             >
               {t.label}
@@ -324,12 +334,12 @@ export default function Chores() {
             onAction={() => setShowAdd(true)}
           />
         ) : (
-          <div className="card">
-            <div className="card__header">
-              <span className="card__header-title">
+          <div className={ui.card}>
+            <div className={ui.cardHeader}>
+              <span className={ui.cardHeaderTitle}>
                 {tab === 'today' ? 'Today' : tab === 'mine' ? 'My chores' : 'Household chores'}
               </span>
-              <span style={{ fontSize: 12, color: 'var(--sage-gray)' }}>
+              <span className="text-[12px] text-sage-gray">
                 {done.length}/{filtered.length} done
               </span>
             </div>

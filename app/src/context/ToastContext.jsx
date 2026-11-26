@@ -3,22 +3,29 @@ import { AnimatePresence, motion } from 'framer-motion';
 
 const ToastContext = createContext(null);
 
+const TOAST_BG = {
+  error: 'bg-danger',
+  warning: 'bg-warning',
+  info: 'bg-forest',
+  success: 'bg-success',
+};
+
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
 
   const addToast = useCallback((message, type = 'success', duration = 3000) => {
     const id = Date.now() + Math.random();
-    setToasts(prev => [...prev, { id, message, type }]);
+    setToasts((prev) => [...prev, { id, message, type }]);
     if (duration > 0) {
       setTimeout(() => {
-        setToasts(prev => prev.filter(t => t.id !== id));
+        setToasts((prev) => prev.filter((t) => t.id !== id));
       }, duration);
     }
     return id;
   }, []);
 
   const removeToast = useCallback((id) => {
-    setToasts(prev => prev.filter(t => t.id !== id));
+    setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
   const toast = {
@@ -31,9 +38,9 @@ export function ToastProvider({ children }) {
   return (
     <ToastContext.Provider value={toast}>
       {children}
-      <div style={{ position: 'fixed', top: 16, right: 16, zIndex: 9999, display: 'flex', flexDirection: 'column', gap: 8, pointerEvents: 'none', maxWidth: 360 }}>
+      <div className="fixed top-4 right-4 z-[9999] flex flex-col gap-2 pointer-events-none max-w-[360px]">
         <AnimatePresence mode="popLayout">
-          {toasts.map(t => (
+          {toasts.map((t) => (
             <motion.div
               key={t.id}
               initial={{ opacity: 0, y: -20, scale: 0.95 }}
@@ -41,17 +48,9 @@ export function ToastProvider({ children }) {
               exit={{ opacity: 0, y: -10, scale: 0.95 }}
               transition={{ duration: 0.2 }}
               onClick={() => removeToast(t.id)}
-              style={{
-                pointerEvents: 'auto',
-                padding: '12px 16px',
-                borderRadius: 12,
-                fontSize: 14,
-                fontWeight: 500,
-                cursor: 'pointer',
-                boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
-                background: t.type === 'error' ? '#C0392B' : t.type === 'warning' ? '#D5A34A' : t.type === 'info' ? '#243B36' : '#6F8F72',
-                color: '#fff',
-              }}
+              className={`pointer-events-auto px-4 py-3 rounded-xl text-[14px] font-medium cursor-pointer shadow-[0_4px_12px_rgba(0,0,0,0.08)] text-white ${
+                TOAST_BG[t.type] || TOAST_BG.success
+              }`}
             >
               {t.message}
             </motion.div>

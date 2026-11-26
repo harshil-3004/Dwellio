@@ -1,9 +1,10 @@
-import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
+import { defineConfig } from 'vite';
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [tailwindcss(), react()],
   resolve: {
     dedupe: ['react', 'react-dom'],
   },
@@ -11,7 +12,7 @@ export default defineConfig({
     include: ['react', 'react-dom', 'react-router-dom', 'framer-motion', 'socket.io-client', 'qrcode'],
   },
   server: {
-    host: true, // Exposes to local network (0.0.0.0)
+    host: true,
     port: 5173,
     allowedHosts: true,
   },
@@ -20,4 +21,4 @@ export default defineConfig({
     port: 5173,
     allowedHosts: true,
   },
-})
+});

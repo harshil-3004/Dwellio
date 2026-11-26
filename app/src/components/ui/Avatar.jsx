@@ -1,5 +1,12 @@
 import { getMemberColor } from '../../utils/constants';
-import './Avatar.css';
+
+const SIZE_CLASSES = {
+  xs: 'w-6 h-6 text-[9px]',
+  sm: 'w-8 h-8 text-[11px]',
+  md: 'w-10 h-10 text-[13px]',
+  lg: 'w-14 h-14 text-[18px]',
+  xl: 'w-[72px] h-[72px] text-[22px]',
+};
 
 export default function Avatar({ name, size = 'sm', color, className = '' }) {
   const safeName =
@@ -22,7 +29,9 @@ export default function Avatar({ name, size = 'sm', color, className = '' }) {
 
   return (
     <div
-      className={`avatar avatar--${size} ${className}`}
+      className={`rounded-full flex items-center justify-center font-semibold shrink-0 text-ivory leading-none ${
+        SIZE_CLASSES[size] || SIZE_CLASSES.sm
+      } ${className}`}
       style={{ background: bg }}
       title={safeName}
       aria-label={safeName}

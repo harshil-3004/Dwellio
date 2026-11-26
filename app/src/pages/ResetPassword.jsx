@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import './Auth.css';
+import { ui } from '../utils/styles';
 
 export default function ResetPassword() {
   const [searchParams] = useSearchParams();
@@ -44,80 +44,84 @@ export default function ResetPassword() {
   }
 
   return (
-    <div className="auth-page">
+    <div className="min-h-screen min-h-dvh flex items-center justify-center p-6 bg-background">
       <motion.div
-        className="auth-container"
+        className="w-full max-w-[380px]"
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4 }}
       >
-        <div className="auth-logo">dwellio</div>
-        <h1 className="auth-title">Set new password</h1>
-        <p className="auth-subtitle">Enter your reset token and choose a new password</p>
+        <div className="text-[24px] font-extrabold text-forest tracking-[-0.5px] mb-7">dwellio</div>
+        <h1 className="text-[22px] font-extrabold text-charcoal mb-1.5">Set new password</h1>
+        <p className="text-[14px] text-sage-gray mb-7">Enter your reset token and choose a new password</p>
 
-        <form onSubmit={handleSubmit} className="auth-form">
-          {localError && <div className="auth-error">{localError}</div>}
-          <div className="form-group">
-            <label className="input-label" htmlFor="reset-token">Reset Token</label>
+        <form onSubmit={handleSubmit} className="flex flex-col">
+          {localError && (
+            <div className="px-3.5 py-2.5 rounded-[10px] bg-danger/10 text-danger text-[13px] font-medium mb-3.5">
+              {localError}
+            </div>
+          )}
+          <div className={ui.formGroup}>
+            <label className={ui.label} htmlFor="reset-token">
+              Reset Token
+            </label>
             <input
               id="reset-token"
-              className="input"
+              className={ui.input}
               placeholder="Paste your reset token"
               value={token}
               onChange={(e) => setToken(e.target.value)}
             />
           </div>
-          <div className="form-group">
-            <label className="input-label" htmlFor="reset-password">New Password</label>
-            <div style={{ position: 'relative' }}>
+          <div className={ui.formGroup}>
+            <label className={ui.label} htmlFor="reset-password">
+              New Password
+            </label>
+            <div className="relative">
               <input
                 id="reset-password"
-                className="input"
+                className={`${ui.input} !pr-10`}
                 type={showPassword ? 'text' : 'password'}
                 placeholder="At least 8 characters"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                style={{ paddingRight: 40 }}
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((p) => !p)}
-                style={{
-                  position: 'absolute',
-                  right: 12,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  background: 'none',
-                  border: 'none',
-                  color: 'var(--sage-gray)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                }}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-sage-gray flex items-center"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
                 {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
           </div>
-          <div className="form-group">
-            <label className="input-label" htmlFor="reset-confirm">Confirm New Password</label>
+          <div className={ui.formGroup}>
+            <label className={ui.label} htmlFor="reset-confirm">
+              Confirm New Password
+            </label>
             <input
               id="reset-confirm"
-              className="input"
+              className={ui.input}
               type={showPassword ? 'text' : 'password'}
               placeholder="Re-enter new password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
             />
           </div>
-          <button type="submit" className="btn btn--primary auth-submit" disabled={loading}>
+          <button
+            type="submit"
+            className={`${ui.btnPrimary} w-full !py-3 !text-[14px] mt-1`}
+            disabled={loading}
+          >
             {loading ? 'Resetting...' : 'Reset password'}
           </button>
         </form>
 
-        <p className="auth-footer">
-          <Link to="/login" className="auth-link">Back to sign in</Link>
+        <p className="text-[13px] text-sage-gray text-center mt-6">
+          <Link to="/login" className="text-forest font-semibold hover:underline">
+            Back to sign in
+          </Link>
         </p>
       </motion.div>
     </div>

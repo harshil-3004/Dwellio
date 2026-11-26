@@ -17,8 +17,6 @@ import {
   Trash2,
   Edit3,
   Search,
-  Calendar,
-  Users,
   AlertCircle,
 } from 'lucide-react';
 import { useHousehold } from '../context/HouseholdContext';
@@ -29,7 +27,7 @@ import Modal from '../components/ui/Modal';
 import EmptyState from '../components/ui/EmptyState';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { formatCurrency } from '../utils/formatCurrency';
-import './Bills.css';
+import { ui } from '../utils/styles';
 
 const ICON_MAP = {
   Zap,
@@ -90,9 +88,10 @@ function BillModal({ isOpen, onClose, billToEdit, onSave }) {
   const { user } = useAuth();
 
   const currentUserName = user?.name || 'You';
-  const memberList = members && members.length > 0
-    ? members
-    : [{ id: user?.id || user?._id || 'self', name: currentUserName }];
+  const memberList =
+    members && members.length > 0
+      ? members
+      : [{ id: user?.id || user?._id || 'self', name: currentUserName }];
 
   const [name, setName] = useState(billToEdit?.name || '');
   const [amount, setAmount] = useState(billToEdit?.amount ? String(billToEdit.amount) : '');
@@ -106,7 +105,7 @@ function BillModal({ isOpen, onClose, billToEdit, onSave }) {
     billToEdit?.payerId || billToEdit?.payer?._id || user?.id || user?._id || memberList[0]?.id
   );
   const [selectedParticipants, setSelectedParticipants] = useState(
-    billToEdit?.participantIds || memberList.map(m => m.id || m._id)
+    billToEdit?.participantIds || memberList.map((m) => m.id || m._id)
   );
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
@@ -114,23 +113,24 @@ function BillModal({ isOpen, onClose, billToEdit, onSave }) {
   function handleSelectPreset(preset) {
     setName(preset.name);
     setIcon(preset.icon);
-    setErrors(prev => ({ ...prev, name: null }));
+    setErrors((prev) => ({ ...prev, name: null }));
   }
 
   function toggleParticipant(id) {
-    setSelectedParticipants(prev =>
+    setSelectedParticipants((prev) =>
       prev.includes(id)
-        ? (prev.length > 1 ? prev.filter(p => p !== id) : prev) // keep at least 1
+        ? prev.length > 1
+          ? prev.filter((p) => p !== id)
+          : prev
         : [...prev, id]
     );
   }
 
   function toggleAllParticipants() {
     if (selectedParticipants.length === memberList.length) {
-      // keep only the current payer
       setSelectedParticipants([payerId]);
     } else {
-      setSelectedParticipants(memberList.map(m => m.id || m._id));
+      setSelectedParticipants(memberList.map((m) => m.id || m._id));
     }
   }
 
@@ -174,25 +174,29 @@ function BillModal({ isOpen, onClose, billToEdit, onSave }) {
     }
   }
 
-  const perPersonSplit = amount && parseFloat(amount) > 0 && selectedParticipants.length > 0
-    ? Math.round(parseFloat(amount) / selectedParticipants.length)
-    : 0;
+  const perPersonSplit =
+    amount && parseFloat(amount) > 0 && selectedParticipants.length > 0
+      ? Math.round(parseFloat(amount) / selectedParticipants.length)
+      : 0;
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={billToEdit ? 'Edit bill' : 'Add new bill'}>
-      {/* Quick Presets */}
       {!billToEdit && (
-        <div className="form-group">
-          <label className="input-label" style={{ marginBottom: 6 }}>Popular categories</label>
-          <div className="bill-presets">
-            {PRESET_BILLS.map(p => {
+        <div className={ui.formGroup}>
+          <label className={ui.label}>Popular categories</label>
+          <div className="flex flex-wrap gap-1.5">
+            {PRESET_BILLS.map((p) => {
               const PIcon = ICON_MAP[p.icon] || Zap;
               const isActive = name.toLowerCase() === p.name.toLowerCase();
               return (
                 <button
                   type="button"
                   key={p.name}
-                  className={`bill-preset-chip ${isActive ? 'bill-preset-chip--active' : ''}`}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-forest/10 text-forest border-forest/30'
+                      : 'bg-secondary text-charcoal border-transparent hover:border-border'
+                  }`}
                   onClick={() => handleSelectPreset(p)}
                 >
                   <PIcon size={13} /> {p.name}
@@ -203,62 +207,71 @@ function BillModal({ isOpen, onClose, billToEdit, onSave }) {
         </div>
       )}
 
-      {/* Bill Name */}
-      <div className="form-group">
-        <label className="input-label">Bill name</label>
+      <div className={ui.formGroup}>
+        <label className={ui.label}>Bill name</label>
         <input
-          className={`input ${errors.name ? 'input--error' : ''}`}
+          className={`${ui.input} ${errors.name ? ui.inputErrorBorder : ''}`}
           placeholder="e.g. Electricity, Wi-Fi, Rent"
           value={name}
-          onChange={e => { setName(e.target.value); setErrors(prev => ({ ...prev, name: null })); }}
+          onChange={(e) => {
+            setName(e.target.value);
+            setErrors((prev) => ({ ...prev, name: null }));
+          }}
           autoFocus={!billToEdit}
         />
-        {errors.name && <p className="input-error">{errors.name}</p>}
+        {errors.name && <p className={ui.errorText}>{errors.name}</p>}
       </div>
 
-      {/* Amount & Due Date row */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-        <div className="form-group">
-          <label className="input-label">Amount</label>
-          <div style={{ position: 'relative' }}>
-            <span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--sage-gray)', fontSize: 13, fontWeight: 700 }}>₹</span>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className={ui.formGroup}>
+          <label className={ui.label}>Amount</label>
+          <div className="relative">
+            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sage-gray text-[13px] font-bold">₹</span>
             <input
-              className={`input ${errors.amount ? 'input--error' : ''}`}
-              style={{ paddingLeft: 26 }}
+              className={`${ui.input} !pl-[26px] ${errors.amount ? ui.inputErrorBorder : ''}`}
               type="number"
               step="any"
               placeholder="0.00"
               value={amount}
-              onChange={e => { setAmount(e.target.value); setErrors(prev => ({ ...prev, amount: null })); }}
+              onChange={(e) => {
+                setAmount(e.target.value);
+                setErrors((prev) => ({ ...prev, amount: null }));
+              }}
             />
           </div>
-          {errors.amount && <p className="input-error">{errors.amount}</p>}
+          {errors.amount && <p className={ui.errorText}>{errors.amount}</p>}
         </div>
 
-        <div className="form-group">
-          <label className="input-label">Due date</label>
+        <div className={ui.formGroup}>
+          <label className={ui.label}>Due date</label>
           <input
             type="date"
-            className={`input ${errors.dueDate ? 'input--error' : ''}`}
+            className={`${ui.input} ${errors.dueDate ? ui.inputErrorBorder : ''}`}
             value={dueDate}
-            onChange={e => { setDueDate(e.target.value); setErrors(prev => ({ ...prev, dueDate: null })); }}
+            onChange={(e) => {
+              setDueDate(e.target.value);
+              setErrors((prev) => ({ ...prev, dueDate: null }));
+            }}
           />
-          {errors.dueDate && <p className="input-error">{errors.dueDate}</p>}
+          {errors.dueDate && <p className={ui.errorText}>{errors.dueDate}</p>}
         </div>
       </div>
 
-      {/* Category Icon Picker */}
-      <div className="form-group">
-        <label className="input-label">Bill icon</label>
-        <div className="bill-icon-picker">
-          {AVAILABLE_ICONS.map(ic => {
+      <div className={ui.formGroup}>
+        <label className={ui.label}>Bill icon</label>
+        <div className="flex flex-wrap gap-1.5">
+          {AVAILABLE_ICONS.map((ic) => {
             const CurIcon = ic.Icon;
             const isSelected = icon === ic.key;
             return (
               <button
                 type="button"
                 key={ic.key}
-                className={`bill-icon-btn ${isSelected ? 'bill-icon-btn--active' : ''}`}
+                className={`w-9 h-9 rounded-[10px] flex items-center justify-center border border-transparent transition-all cursor-pointer ${
+                  isSelected
+                    ? 'bg-forest text-white'
+                    : 'bg-secondary text-sage-gray hover:text-charcoal'
+                }`}
                 title={ic.label}
                 onClick={() => setIcon(ic.key)}
               >
@@ -269,18 +282,17 @@ function BillModal({ isOpen, onClose, billToEdit, onSave }) {
         </div>
       </div>
 
-      {/* Paid By */}
-      <div className="form-group">
-        <label className="input-label">Responsible payer</label>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {memberList.map(m => {
+      <div className={ui.formGroup}>
+        <label className={ui.label}>Responsible payer</label>
+        <div className="flex gap-1.5 flex-wrap">
+          {memberList.map((m) => {
             const mId = m.id || m._id;
             const isSelected = payerId === mId;
             return (
               <button
                 type="button"
                 key={mId}
-                className={`chip ${isSelected ? 'chip--active' : 'chip--inactive'}`}
+                className={`${ui.chipBase} ${isSelected ? ui.chipActive : ui.chipInactive}`}
                 onClick={() => setPayerId(mId)}
               >
                 {m.name === currentUserName ? 'You' : m.name}
@@ -290,53 +302,49 @@ function BillModal({ isOpen, onClose, billToEdit, onSave }) {
         </div>
       </div>
 
-      {/* Split Among */}
-      <div className="form-group">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-          <label className="input-label" style={{ margin: 0 }}>Split between</label>
+      <div className={ui.formGroup}>
+        <div className="flex justify-between items-center mb-1.5">
+          <label className={`${ui.label} !mb-0`}>Split between</label>
           <button
             type="button"
-            className="btn btn--sm"
-            style={{ fontSize: 11, padding: '2px 8px', height: 'auto', background: 'var(--secondary)' }}
+            className={`${ui.btnSecondary} !text-[11px] !px-2 !py-0.5 !rounded-md`}
             onClick={toggleAllParticipants}
           >
             {selectedParticipants.length === memberList.length ? 'Deselect all' : 'Select all'}
           </button>
         </div>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {memberList.map(m => {
+        <div className="flex gap-1.5 flex-wrap">
+          {memberList.map((m) => {
             const mId = m.id || m._id;
             const isSelected = selectedParticipants.includes(mId);
             return (
               <button
                 type="button"
                 key={mId}
-                className={`chip ${isSelected ? 'chip--active' : 'chip--inactive'}`}
+                className={`${ui.chipBase} ${isSelected ? ui.chipActive : ui.chipInactive}`}
                 onClick={() => toggleParticipant(mId)}
               >
-                {isSelected && <Check size={11} style={{ marginRight: 4 }} />}
+                {isSelected && <Check size={11} className="mr-0.5" />}
                 {m.name === currentUserName ? 'You' : m.name}
               </button>
             );
           })}
         </div>
         {perPersonSplit > 0 && (
-          <p style={{ fontSize: 11, color: 'var(--forest)', fontWeight: 600, marginTop: 6 }}>
+          <p className="text-[11px] text-forest font-semibold mt-1.5">
             {formatCurrency(perPersonSplit)} each across {selectedParticipants.length} people
           </p>
         )}
-        {errors.participants && <p className="input-error">{errors.participants}</p>}
+        {errors.participants && <p className={ui.errorText}>{errors.participants}</p>}
       </div>
 
-      {/* Actions */}
-      <div style={{ display: 'flex', gap: 10, marginTop: 18 }}>
-        <button type="button" className="btn btn--secondary" style={{ flex: 1 }} onClick={onClose}>
+      <div className="flex gap-2.5 mt-[18px]">
+        <button type="button" className={`${ui.btnSecondary} flex-1`} onClick={onClose}>
           Cancel
         </button>
         <button
           type="button"
-          className="btn btn--primary"
-          style={{ flex: 1 }}
+          className={`${ui.btnPrimary} flex-1`}
           onClick={handleSubmit}
           disabled={submitting}
         >
@@ -370,14 +378,11 @@ export default function Bills() {
     return false;
   };
 
-  // Filter & Search bills
   const filteredBills = useMemo(() => {
-    return bills.filter(b => {
-      // Tab matching
+    return bills.filter((b) => {
       if (tab === 'paid' && b.status !== 'paid') return false;
       if (tab === 'upcoming' && b.status === 'paid') return false;
 
-      // Search matching
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchesName = b.name?.toLowerCase().includes(q);
@@ -388,16 +393,14 @@ export default function Bills() {
     });
   }, [bills, tab, searchQuery]);
 
-  // Statistics
-  const upcomingBills = useMemo(() => bills.filter(b => b.status !== 'paid'), [bills]);
-  const paidBills = useMemo(() => bills.filter(b => b.status === 'paid'), [bills]);
+  const upcomingBills = useMemo(() => bills.filter((b) => b.status !== 'paid'), [bills]);
+  const paidBills = useMemo(() => bills.filter((b) => b.status === 'paid'), [bills]);
   const totalUpcoming = useMemo(() => upcomingBills.reduce((s, b) => s + (Number(b.amount) || 0), 0), [upcomingBills]);
   const totalPaid = useMemo(() => paidBills.reduce((s, b) => s + (Number(b.amount) || 0), 0), [paidBills]);
 
-  // Handle Mark Paid / Unpaid
   async function handleTogglePaid(billId, recordExpense = false) {
     try {
-      const bill = bills.find(b => (b.id || b._id) === billId);
+      const bill = bills.find((b) => (b.id || b._id) === billId);
       const willBePaid = bill?.status !== 'paid';
       await toggleBillPaid(billId, { recordExpense });
       toast.success(
@@ -412,7 +415,6 @@ export default function Bills() {
     }
   }
 
-  // Handle Save (Add or Update)
   async function handleSaveBill(payload) {
     try {
       if (payload.id) {
@@ -428,11 +430,10 @@ export default function Bills() {
     }
   }
 
-  // Handle Delete
   async function handleDeleteBill() {
     if (!confirmDeleteId) return;
     try {
-      const b = bills.find(item => (item.id || item._id) === confirmDeleteId);
+      const b = bills.find((item) => (item.id || item._id) === confirmDeleteId);
       await deleteBill(confirmDeleteId);
       toast.success(`Deleted "${b?.name || 'Bill'}"`);
       setConfirmDeleteId(null);
@@ -443,7 +444,7 @@ export default function Bills() {
 
   if (!loading && !hasHousehold) {
     return (
-      <div className="page">
+      <div className={ui.page}>
         <EmptyState
           icon="🏠"
           title="Join or create a household first"
@@ -456,81 +457,77 @@ export default function Bills() {
   }
 
   return (
-    <div className="page">
+    <div className={ui.page}>
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
-        {/* Page Header */}
-        <div className="page-header" style={{ marginBottom: 14 }}>
+        <div className={`${ui.pageHeader} !mb-3.5`}>
           <div>
-            <h1 className="page-header__title">Bills</h1>
-            <p className="page-header__sub">Household bills & recurring payments</p>
+            <h1 className={ui.pageTitle}>Bills</h1>
+            <p className={ui.pageSub}>Household bills & recurring payments</p>
           </div>
-          <button className="btn btn--primary" onClick={() => setIsAddModalOpen(true)}>
+          <button className={ui.btnPrimary} onClick={() => setIsAddModalOpen(true)}>
             <Plus size={15} /> Add bill
           </button>
         </div>
 
-        {/* Summary Dashboard */}
-        <div className="bills-summary">
-          <div className="bills-summary__hero">
+        <div className="grid grid-cols-1 min-[481px]:grid-cols-[1.4fr_1fr] gap-2.5 mb-3.5">
+          <div className="rounded-2xl bg-forest text-ivory px-5 py-[18px] flex flex-col justify-between gap-2">
             <div>
-              <p className="bills-summary__label">Total upcoming due</p>
-              <p className="bills-summary__amount">{formatCurrency(totalUpcoming)}</p>
+              <p className="text-[11px] font-medium opacity-75 mb-1">Total upcoming due</p>
+              <p className="text-[24px] sm:text-[26px] font-extrabold leading-tight">
+                {formatCurrency(totalUpcoming)}
+              </p>
             </div>
-            <p className="bills-summary__sub">
+            <p className="text-[11px] opacity-70">
               {upcomingBills.length} {upcomingBills.length === 1 ? 'bill' : 'bills'} awaiting payment
             </p>
           </div>
 
-          <div className="bills-summary__side">
-            <div className="bills-summary__side-card">
-              <span className="bills-summary__side-label">Settled this month</span>
-              <span className="bills-summary__side-val" style={{ color: 'var(--success)' }}>
-                {formatCurrency(totalPaid)}
-              </span>
+          <div className="grid grid-cols-2 min-[481px]:grid-cols-1 gap-2.5">
+            <div className={`${ui.card} px-4 py-3 flex flex-col justify-center`}>
+              <span className="text-[11px] text-sage-gray font-medium">Settled this month</span>
+              <span className="text-[16px] font-extrabold text-success mt-0.5">{formatCurrency(totalPaid)}</span>
             </div>
-            <div className="bills-summary__side-card">
-              <span className="bills-summary__side-label">Active Bills</span>
-              <span className="bills-summary__side-val">{bills.length}</span>
+            <div className={`${ui.card} px-4 py-3 flex flex-col justify-center`}>
+              <span className="text-[11px] text-sage-gray font-medium">Active Bills</span>
+              <span className="text-[16px] font-extrabold text-charcoal mt-0.5">{bills.length}</span>
             </div>
           </div>
         </div>
 
-        {/* Toolbar: Tabs & Search */}
-        <div className="bills-toolbar">
-          <div className="bills-tabs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <button
-              className={`chip ${tab === 'upcoming' ? 'chip--active' : 'chip--inactive'}`}
+              className={`${ui.chipBase} ${tab === 'upcoming' ? ui.chipActive : ui.chipInactive}`}
               onClick={() => setTab('upcoming')}
             >
               Upcoming ({upcomingBills.length})
             </button>
             <button
-              className={`chip ${tab === 'paid' ? 'chip--active' : 'chip--inactive'}`}
+              className={`${ui.chipBase} ${tab === 'paid' ? ui.chipActive : ui.chipInactive}`}
               onClick={() => setTab('paid')}
             >
               Paid ({paidBills.length})
             </button>
             <button
-              className={`chip ${tab === 'all' ? 'chip--active' : 'chip--inactive'}`}
+              className={`${ui.chipBase} ${tab === 'all' ? ui.chipActive : ui.chipInactive}`}
               onClick={() => setTab('all')}
             >
               All ({bills.length})
             </button>
           </div>
 
-          <div className="bills-search">
-            <Search size={13} className="bills-search__icon" />
+          <div className="relative w-full sm:w-[210px]">
+            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-sage-gray pointer-events-none" />
             <input
               type="text"
-              className="bills-search__input"
+              className="w-full pl-8 pr-3 py-[7px] rounded-[10px] bg-secondary border border-border text-[12.5px] text-charcoal placeholder:text-sage-gray outline-none focus:border-forest transition-colors"
               placeholder="Search bills or payer..."
               value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
+              onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
         </div>
 
-        {/* Bill List */}
         {filteredBills.length === 0 ? (
           <EmptyState
             icon={tab === 'paid' ? '🎉' : '📄'}
@@ -551,8 +548,7 @@ export default function Bills() {
           >
             {tab !== 'paid' && !searchQuery && (
               <button
-                className="btn btn--primary btn--sm"
-                style={{ marginTop: 12 }}
+                className={`${ui.btnPrimary} ${ui.btnSm} mt-3`}
                 onClick={() => setIsAddModalOpen(true)}
               >
                 <Plus size={13} /> Add your first bill
@@ -560,17 +556,20 @@ export default function Bills() {
             )}
           </EmptyState>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="flex flex-col gap-2.5">
             <AnimatePresence>
-              {filteredBills.map(bill => {
+              {filteredBills.map((bill) => {
                 const bId = bill.id || bill._id;
                 const IconComponent = ICON_MAP[bill.icon] || ICON_MAP[bill.name] || Zap;
                 const isPaid = bill.status === 'paid';
-                const isOverdue = !isPaid && (bill.status === 'overdue' || (typeof bill.daysLeft === 'number' && bill.daysLeft < 0));
-                const isDueSoon = !isPaid && !isOverdue && (bill.status === 'due-soon' || (typeof bill.daysLeft === 'number' && bill.daysLeft <= 3));
+                const isOverdue =
+                  !isPaid && (bill.status === 'overdue' || (typeof bill.daysLeft === 'number' && bill.daysLeft < 0));
+                const isDueSoon =
+                  !isPaid && !isOverdue && (bill.status === 'due-soon' || (typeof bill.daysLeft === 'number' && bill.daysLeft <= 3));
 
-                const payerName = typeof bill.payer === 'object' ? bill.payer?.name : (bill.payer || 'Someone');
-                const isUserPayer = payerName === user?.name || bill.payerId === user?.id || bill.payerId === user?._id;
+                const payerName = typeof bill.payer === 'object' ? bill.payer?.name : bill.payer || 'Someone';
+                const isUserPayer =
+                  payerName === user?.name || bill.payerId === user?.id || bill.payerId === user?._id;
 
                 const participantNames = bill.participants || [];
                 const splitCount = Math.max(1, participantNames.length || bill.participantIds?.length || 1);
@@ -583,53 +582,50 @@ export default function Bills() {
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.95 }}
-                    className={`card bill-card ${isPaid ? 'bill-card--paid' : ''} ${isOverdue ? 'bill-card--overdue' : isDueSoon ? 'bill-card--due-soon' : ''}`}
+                    className={`${ui.card} p-3.5 sm:px-4 transition-all duration-150 ${
+                      isPaid ? 'opacity-75' : ''
+                    } ${
+                      isOverdue
+                        ? '!border-l-[3px] !border-l-[#dc2626]'
+                        : isDueSoon
+                        ? '!border-l-[3px] !border-l-terracotta'
+                        : ''
+                    }`}
                   >
-                    <div className="bill-card__main">
-                      {/* Category Icon */}
+                    <div className="flex items-start sm:items-center gap-3">
                       <div
-                        className="bill-card__icon"
-                        style={{
-                          background: isPaid
-                            ? 'rgba(34, 197, 94, 0.1)'
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                          isPaid
+                            ? 'bg-success/10 text-success'
                             : isOverdue
-                            ? 'rgba(239, 68, 68, 0.12)'
+                            ? 'bg-danger/12 text-[#dc2626]'
                             : isDueSoon
-                            ? 'rgba(217, 119, 87, 0.12)'
-                            : 'var(--secondary)',
-                          color: isPaid
-                            ? 'var(--success)'
-                            : isOverdue
-                            ? '#dc2626'
-                            : isDueSoon
-                            ? 'var(--terracotta)'
-                            : 'var(--forest)',
-                        }}
+                            ? 'bg-terracotta/12 text-terracotta'
+                            : 'bg-secondary text-forest'
+                        }`}
                       >
                         <IconComponent size={18} />
                       </div>
 
-                      {/* Details */}
-                      <div className="bill-card__details">
-                        <div className="bill-card__title-row">
-                          <p className="bill-card__name">{bill.name}</p>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap mb-1">
+                          <p className="text-[14px] font-bold text-charcoal truncate">{bill.name}</p>
 
-                          {/* Status Badge */}
                           {isPaid ? (
-                            <span className="bill-card__badge bill-card__badge--paid">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-success/15 text-success">
                               <Check size={10} /> Paid
                             </span>
                           ) : isOverdue ? (
-                            <span className="bill-card__badge bill-card__badge--overdue">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-danger/15 text-[#dc2626]">
                               <AlertCircle size={10} />
                               {bill.daysLeft < 0 ? `Overdue by ${Math.abs(bill.daysLeft)}d` : 'Overdue'}
                             </span>
                           ) : isDueSoon ? (
-                            <span className="bill-card__badge bill-card__badge--due-soon">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-terracotta/15 text-terracotta">
                               Due in {bill.daysLeft}d
                             </span>
                           ) : (
-                            <span className="bill-card__badge bill-card__badge--upcoming">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-secondary text-sage-gray">
                               {typeof bill.daysLeft === 'number' && bill.daysLeft > 0
                                 ? `Due in ${bill.daysLeft}d`
                                 : `Due ${bill.due || 'Soon'}`}
@@ -637,58 +633,40 @@ export default function Bills() {
                           )}
                         </div>
 
-                        {/* Payer & Due meta */}
-                        <div className="bill-card__meta">
+                        <div className="flex items-center gap-1.5 text-[11.5px] text-sage-gray flex-wrap">
                           <Avatar name={payerName} size="xs" />
-                          <span>
+                          <span className="truncate">
                             {isUserPayer ? 'You are responsible' : `${payerName} pays`} · due {bill.due || 'Soon'}
                           </span>
                         </div>
                       </div>
 
-                      {/* Amounts */}
-                      <div className="bill-card__amounts">
-                        <p className="bill-card__total">{formatCurrency(bill.amount)}</p>
-                        <p className="bill-card__split">
+                      <div className="text-right shrink-0">
+                        <p className="text-[15px] font-extrabold text-charcoal">{formatCurrency(bill.amount)}</p>
+                        <p className="text-[11px] text-sage-gray mt-0.5">
                           {formatCurrency(splitAmount)} each ({splitCount})
                         </p>
                       </div>
                     </div>
 
-                    {/* Footer with avatars & action buttons */}
-                    <div className="bill-card__footer">
-                      <div className="avatar-stack">
+                    <div className="flex items-center justify-between gap-2 pt-2.5 mt-2.5 border-t border-border flex-wrap">
+                      <div className={ui.avatarStack}>
                         {participantNames.map((p, idx) => (
                           <Avatar key={idx} name={typeof p === 'object' ? p.name : p} size="xs" />
                         ))}
                       </div>
 
-                      <div className="bill-card__actions">
-                        {/* Mark Paid / Unpaid */}
+                      <div className="flex items-center gap-1.5 ml-auto">
                         {isPaid ? (
                           <button
-                            className="btn btn--sm"
-                            style={{
-                              background: 'var(--secondary)',
-                              color: 'var(--charcoal)',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 4,
-                            }}
+                            className={`${ui.btnSecondary} ${ui.btnSm}`}
                             onClick={() => handleTogglePaid(bId)}
                           >
                             <RotateCcw size={11} /> Mark unpaid
                           </button>
                         ) : (
                           <button
-                            className="btn btn--sm"
-                            style={{
-                              background: 'var(--forest)',
-                              color: 'var(--ivory)',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 4,
-                            }}
+                            className={`${ui.btnPrimary} ${ui.btnSm}`}
                             onClick={() => {
                               setAlsoRecordExpense(false);
                               setConfirmPayBill(bill);
@@ -698,19 +676,17 @@ export default function Bills() {
                           </button>
                         )}
 
-                        {/* Edit Button */}
                         <button
-                          className="btn-icon-soft"
+                          className="w-7 h-7 rounded-lg bg-secondary text-sage-gray hover:bg-border hover:text-charcoal flex items-center justify-center transition-colors cursor-pointer"
                           title="Edit bill"
                           onClick={() => setEditingBill(bill)}
                         >
                           <Edit3 size={12} />
                         </button>
 
-                        {/* Delete Button */}
                         {canDeleteBill(bill) && (
                           <button
-                            className="btn-icon-soft btn-icon-soft--danger"
+                            className="w-7 h-7 rounded-lg bg-secondary text-sage-gray hover:bg-danger/10 hover:text-danger flex items-center justify-center transition-colors cursor-pointer"
                             title="Delete bill"
                             onClick={() => setConfirmDeleteId(bId)}
                           >
@@ -727,7 +703,6 @@ export default function Bills() {
         )}
       </motion.div>
 
-      {/* Add Bill Modal */}
       {isAddModalOpen && (
         <BillModal
           isOpen={isAddModalOpen}
@@ -736,7 +711,6 @@ export default function Bills() {
         />
       )}
 
-      {/* Edit Bill Modal */}
       {editingBill && (
         <BillModal
           isOpen={!!editingBill}
@@ -746,31 +720,18 @@ export default function Bills() {
         />
       )}
 
-      {/* Confirm Pay Modal */}
       <Modal
         isOpen={!!confirmPayBill}
         onClose={() => setConfirmPayBill(null)}
         title="Mark bill as paid?"
         size="sm"
       >
-        <p style={{ fontSize: 13, color: 'var(--sage-gray)', lineHeight: 1.5, marginBottom: 14 }}>
-          This will mark <strong>{confirmPayBill?.name}</strong> ({formatCurrency(confirmPayBill?.amount || 0)}) as paid and notify everyone in your household.
+        <p className="text-[13px] text-sage-gray leading-relaxed mb-3.5">
+          This will mark <strong>{confirmPayBill?.name}</strong> ({formatCurrency(confirmPayBill?.amount || 0)}) as paid
+          and notify everyone in your household.
         </p>
         {!confirmPayBill?.linkedExpense && (
-          <label
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              padding: '10px 12px',
-              borderRadius: 10,
-              background: 'var(--secondary)',
-              fontSize: 12.5,
-              color: 'var(--charcoal)',
-              cursor: 'pointer',
-              marginBottom: 16,
-            }}
-          >
+          <label className="flex items-center gap-2 px-3 py-2.5 rounded-[10px] bg-secondary text-[12.5px] text-charcoal cursor-pointer mb-4">
             <input
               type="checkbox"
               checked={alsoRecordExpense}
@@ -779,17 +740,17 @@ export default function Bills() {
             <span>Also split {formatCurrency(confirmPayBill?.amount || 0)} in shared Expenses</span>
           </label>
         )}
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <div className="flex gap-2 justify-end">
           <button
             type="button"
-            className="btn btn--secondary btn--sm"
+            className={`${ui.btnSecondary} ${ui.btnSm}`}
             onClick={() => setConfirmPayBill(null)}
           >
             Cancel
           </button>
           <button
             type="button"
-            className="btn btn--primary btn--sm"
+            className={`${ui.btnPrimary} ${ui.btnSm}`}
             onClick={() => {
               if (confirmPayBill) {
                 const id = confirmPayBill.id || confirmPayBill._id;
@@ -803,7 +764,6 @@ export default function Bills() {
         </div>
       </Modal>
 
-      {/* Confirm Delete Dialog */}
       <ConfirmDialog
         isOpen={!!confirmDeleteId}
         onClose={() => setConfirmDeleteId(null)}

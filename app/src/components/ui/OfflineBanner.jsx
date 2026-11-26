@@ -23,18 +23,7 @@ export default function OfflineBanner() {
           initial={{ height: 0, opacity: 0 }}
           animate={{ height: 'auto', opacity: 1 }}
           exit={{ height: 0, opacity: 0 }}
-          style={{
-            background: 'var(--warning)',
-            color: '#fff',
-            fontSize: 12,
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 6,
-            padding: '6px 12px',
-            overflow: 'hidden',
-          }}
+          className="fixed top-0 left-0 right-0 z-[9998] bg-warning text-white text-[12px] font-semibold flex items-center justify-center gap-1.5 py-1.5 px-3 overflow-hidden"
         >
           <WifiOff size={12} />
           You're offline. Some features may be unavailable.

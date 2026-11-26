@@ -22,7 +22,7 @@ import { useToast } from '../context/ToastContext';
 import Avatar from '../components/ui/Avatar';
 import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
-import './People.css';
+import { ui } from '../utils/styles';
 
 const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.05 } } };
 const fadeUp = { hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0, transition: { duration: 0.25 } } };
@@ -223,74 +223,71 @@ export default function People() {
 
   if (!hasHousehold || !household) {
     return (
-      <div className="page" style={{ textAlign: 'center', padding: '60px 20px' }}>
-        <p style={{ fontSize: 44, marginBottom: 12 }}>🏠</p>
-        <h2 style={{ fontSize: 20, fontWeight: 700, color: 'var(--charcoal)', marginBottom: 8 }}>
-          No Household Connected
-        </h2>
-        <p style={{ fontSize: 13, color: 'var(--sage-gray)', maxWidth: 320, margin: '0 auto 24px auto' }}>
+      <div className={`${ui.page} text-center !py-[60px] !px-5`}>
+        <p className="text-[44px] mb-3">🏠</p>
+        <h2 className="text-[20px] font-bold text-charcoal mb-2">No Household Connected</h2>
+        <p className="text-[13px] text-sage-gray max-w-[320px] mx-auto mb-6">
           You are currently not part of any shared household. Create a flat or enter an invite code to join your flatmates.
         </p>
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-          <button className="btn btn--primary" onClick={() => setShowCreateModal(true)}>
+        <div className="flex gap-2.5 justify-center flex-wrap">
+          <button className={ui.btnPrimary} onClick={() => setShowCreateModal(true)}>
             <Plus size={14} /> Create Flat
           </button>
-          <button className="btn btn--secondary" onClick={() => setShowJoinModal(true)}>
+          <button className={ui.btnSecondary} onClick={() => setShowJoinModal(true)}>
             <KeyRound size={14} /> Join with Code
           </button>
         </div>
 
         <Modal isOpen={showCreateModal} onClose={() => setShowCreateModal(false)} title="Create a New Flat">
-          <form onSubmit={handleCreateFlat} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="form-group">
-              <label className="input-label">Flat Name *</label>
+          <form onSubmit={handleCreateFlat} className="flex flex-col gap-3">
+            <div>
+              <label className={ui.label}>Flat Name *</label>
               <input
-                className="input"
+                className={ui.input}
                 placeholder="e.g. The Green House"
                 value={flatName}
                 onChange={(e) => setFlatName(e.target.value)}
                 required
               />
             </div>
-            <div className="form-group">
-              <label className="input-label">Short Code (2–5 letters)</label>
+            <div>
+              <label className={ui.label}>Short Code (2–5 letters)</label>
               <input
-                className="input"
+                className={ui.input}
                 placeholder="e.g. GH"
                 maxLength={5}
                 value={shortName}
                 onChange={(e) => setShortName(e.target.value.toUpperCase())}
               />
             </div>
-            <div className="form-group">
-              <label className="input-label">Location</label>
+            <div>
+              <label className={ui.label}>Location</label>
               <input
-                className="input"
+                className={ui.input}
                 placeholder="e.g. Mumbai, Maharashtra"
                 value={locationName}
                 onChange={(e) => setLocationName(e.target.value)}
               />
             </div>
-            <button type="submit" className="btn btn--primary" style={{ padding: 12, marginTop: 8 }} disabled={submitting}>
+            <button type="submit" className={`${ui.btnPrimary} !py-3 mt-2`} disabled={submitting}>
               {submitting ? 'Creating...' : 'Create Household'}
             </button>
           </form>
         </Modal>
 
         <Modal isOpen={showJoinModal} onClose={() => setShowJoinModal(false)} title="Join Existing Flat">
-          <form onSubmit={handleJoinFlat} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="form-group">
-              <label className="input-label">Invite Code *</label>
+          <form onSubmit={handleJoinFlat} className="flex flex-col gap-3">
+            <div>
+              <label className={ui.label}>Invite Code *</label>
               <input
-                className="input"
+                className={`${ui.input} tracking-[2px] text-center font-bold`}
                 placeholder="e.g. GH-1234"
                 value={inviteCodeInput}
                 onChange={(e) => setInviteCodeInput(e.target.value)}
                 required
-                style={{ letterSpacing: 2, textAlign: 'center', fontWeight: 700 }}
               />
             </div>
-            <button type="submit" className="btn btn--primary" style={{ padding: 12, marginTop: 8 }} disabled={submitting}>
+            <button type="submit" className={`${ui.btnPrimary} !py-3 mt-2`} disabled={submitting}>
               {submitting ? 'Joining...' : 'Join Household'}
             </button>
           </form>
@@ -318,26 +315,28 @@ export default function People() {
   const inviteCode = household.inviteCode || 'CODE EXPIRED';
 
   return (
-    <div className="page">
+    <div className={ui.page}>
       <motion.div variants={stagger} initial="hidden" animate="show">
-        <motion.div variants={fadeUp} className="page-header">
+        <motion.div variants={fadeUp} className={ui.pageHeader}>
           <div>
-            <h1 className="page-header__title">People</h1>
-            <p className="page-header__sub">{household.name}</p>
+            <h1 className={ui.pageTitle}>People</h1>
+            <p className={ui.pageSub}>{household.name}</p>
           </div>
-          <button className="btn btn--primary" onClick={() => setShowAnnouncement(true)}>
+          <button className={ui.btnPrimary} onClick={() => setShowAnnouncement(true)}>
             <Bell size={13} /> Post
           </button>
         </motion.div>
 
-        <motion.div variants={fadeUp} className="card people-identity">
-          <div className="people-identity__icon">{household.shortName || 'FL'}</div>
-          <div style={{ flex: 1 }}>
-            <p style={{ fontSize: 15, fontWeight: 700, color: 'var(--charcoal)' }}>{household.name}</p>
-            <p style={{ fontSize: 12, color: 'var(--sage-gray)', marginTop: 2 }}>
+        <motion.div variants={fadeUp} className={`${ui.card} flex items-center gap-4 px-4 py-5 mb-2.5 flex-wrap sm:flex-nowrap`}>
+          <div className="w-14 h-14 rounded-2xl bg-forest text-white flex items-center justify-center text-[18px] font-extrabold shrink-0">
+            {household.shortName || 'FL'}
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-[15px] font-bold text-charcoal truncate">{household.name}</p>
+            <p className="text-[12px] text-sage-gray mt-0.5">
               {household.location ? `${household.location} · ` : ''}Est. {household.established || '2025'}
             </p>
-            <div className="avatar-stack" style={{ marginTop: 8 }}>
+            <div className={`${ui.avatarStack} mt-2`}>
               {(members || []).map((m) => (
                 <Avatar key={m.id || m._id} name={m.name} size="sm" />
               ))}
@@ -345,7 +344,7 @@ export default function People() {
           </div>
           {isAdmin && (
             <button
-              className="btn btn--secondary btn--sm"
+              className={`${ui.btnSecondary} ${ui.btnSm}`}
               onClick={openEditHouseholdModal}
               title="Edit household info"
             >
@@ -354,10 +353,10 @@ export default function People() {
           )}
         </motion.div>
 
-        <motion.div variants={fadeUp} className="card">
-          <div className="card__header">
-            <span className="card__header-title">Members ({(members || []).length})</span>
-            <button className="card__header-action" onClick={() => setShowInvite(true)}>
+        <motion.div variants={fadeUp} className={`${ui.card} mb-2.5`}>
+          <div className={ui.cardHeader}>
+            <span className={ui.cardHeaderTitle}>Members ({(members || []).length})</span>
+            <button className={ui.cardHeaderAction} onClick={() => setShowInvite(true)}>
               Invite Flatmate
             </button>
           </div>
@@ -371,25 +370,30 @@ export default function People() {
               : 'Recent';
 
             return (
-              <div key={mId || m.name} className="card__row">
+              <div key={mId || m.name} className={ui.cardRow}>
                 <Avatar name={m.name} size="sm" />
-                <div style={{ flex: 1 }}>
-                  <p style={{ fontSize: 13, fontWeight: 500, color: 'var(--charcoal)' }}>
-                    {m.name} {isMe && <span style={{ fontSize: 11, color: 'var(--sage-gray)' }}>(you)</span>}
+                <div className="flex-1 min-w-0">
+                  <p className="text-[13px] font-medium text-charcoal truncate">
+                    {m.name} {isMe && <span className="text-[11px] text-sage-gray">(you)</span>}
                   </p>
-                  <p style={{ fontSize: 11, color: 'var(--sage-gray)' }}>Joined {joinedText}</p>
+                  <p className="text-[11px] text-sage-gray">Joined {joinedText}</p>
                 </div>
-                <span className={`people-role ${m.role === 'Admin' ? 'people-role--admin' : ''}`}>
+                <span
+                  className={`text-[11px] font-semibold px-2.5 py-[3px] rounded-full shrink-0 ${
+                    m.role === 'Admin'
+                      ? 'bg-forest text-white'
+                      : 'bg-secondary text-sage-gray'
+                  }`}
+                >
                   {m.role || 'Member'}
                 </span>
                 {isAdmin && !isMe && (
                   <button
-                    className="btn btn--ghost btn--sm"
-                    style={{ padding: 4 }}
+                    className={`${ui.btnGhost} ${ui.btnSm} !p-1`}
                     onClick={() => setMemberToRemove(m)}
                     title={`Remove ${m.name}`}
                   >
-                    <UserMinus size={14} style={{ color: 'var(--danger)' }} />
+                    <UserMinus size={14} className="text-danger" />
                   </button>
                 )}
               </div>
@@ -397,37 +401,35 @@ export default function People() {
           })}
         </motion.div>
 
-        <motion.div variants={fadeUp} className="card">
-          <div className="card__header">
-            <span className="card__header-title">Announcements</span>
+        <motion.div variants={fadeUp} className={`${ui.card} mb-2.5`}>
+          <div className={ui.cardHeader}>
+            <span className={ui.cardHeaderTitle}>Announcements</span>
           </div>
           {(announcements || []).length === 0 ? (
-            <div style={{ padding: '20px 16px', textAlign: 'center' }}>
-              <p style={{ fontSize: 13, color: 'var(--sage-gray)' }}>
+            <div className="py-5 px-4 text-center">
+              <p className="text-[13px] text-sage-gray">
                 No announcements yet. Post a notice to your flatmates.
               </p>
             </div>
           ) : (
             announcements.map((a) => (
-              <div key={a.id || a._id} style={{ padding: '14px 16px', borderBottom: '1px solid var(--border)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <div key={a.id || a._id} className="px-4 py-3.5 border-b border-border last:border-b-0">
+                <div className="flex items-center gap-2 mb-2">
                   <Avatar name={a.author} size="sm" />
-                  <p style={{ fontSize: 12, fontWeight: 600, color: 'var(--charcoal)' }}>{a.author}</p>
-                  <span style={{ fontSize: 11, color: 'var(--sage-gray)', marginLeft: 'auto' }}>
-                    {a.time || 'Recent'}
-                  </span>
+                  <p className="text-[12px] font-semibold text-charcoal">{a.author}</p>
+                  <span className="text-[11px] text-sage-gray ml-auto">{a.time || 'Recent'}</span>
                 </div>
-                <p style={{ fontSize: 13, color: 'var(--charcoal)', lineHeight: 1.5, paddingLeft: 40 }}>{a.text}</p>
+                <p className="text-[13px] text-charcoal leading-relaxed pl-10 break-words">{a.text}</p>
               </div>
             ))
           )}
         </motion.div>
 
-        <motion.div variants={fadeUp} className="card">
-          <div className="card__header">
-            <span className="card__header-title">Household info</span>
+        <motion.div variants={fadeUp} className={`${ui.card} mb-2.5`}>
+          <div className={ui.cardHeader}>
+            <span className={ui.cardHeaderTitle}>Household info</span>
             {isAdmin && (
-              <button className="card__header-action" onClick={openEditHouseholdModal}>
+              <button className={ui.cardHeaderAction} onClick={openEditHouseholdModal}>
                 Edit
               </button>
             )}
@@ -435,24 +437,13 @@ export default function People() {
           {houseInfo.map((info) => {
             const Icon = info.icon;
             return (
-              <div key={info.label} className="card__row">
-                <div
-                  style={{
-                    width: 32,
-                    height: 32,
-                    borderRadius: 8,
-                    background: 'var(--secondary)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  <Icon size={14} style={{ color: 'var(--sage-gray)' }} />
+              <div key={info.label} className={ui.cardRow}>
+                <div className="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center shrink-0">
+                  <Icon size={14} className="text-sage-gray" />
                 </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <p style={{ fontSize: 11, color: 'var(--sage-gray)', marginBottom: 2 }}>{info.label}</p>
-                  <p style={{ fontSize: 13, color: 'var(--charcoal)' }}>{info.value}</p>
+                <div className="flex-1 min-w-0">
+                  <p className="text-[11px] text-sage-gray mb-0.5">{info.label}</p>
+                  <p className="text-[13px] text-charcoal break-words">{info.value}</p>
                 </div>
               </div>
             );
@@ -460,25 +451,22 @@ export default function People() {
         </motion.div>
 
         {(houseRules || []).length > 0 && (
-          <motion.div variants={fadeUp} className="card">
-            <div className="card__header">
-              <span className="card__header-title">House rules</span>
+          <motion.div variants={fadeUp} className={`${ui.card} mb-2.5`}>
+            <div className={ui.cardHeader}>
+              <span className={ui.cardHeaderTitle}>House rules</span>
             </div>
             {houseRules.map((rule, i) => (
-              <div key={i} className="card__row">
-                <span style={{ width: 16, fontSize: 12, fontWeight: 700, color: 'var(--sage-gray)', flexShrink: 0 }}>
-                  {i + 1}.
-                </span>
-                <p style={{ fontSize: 13, color: 'var(--charcoal)' }}>{rule}</p>
+              <div key={i} className={ui.cardRow}>
+                <span className="w-4 text-[12px] font-bold text-sage-gray shrink-0">{i + 1}.</span>
+                <p className="text-[13px] text-charcoal break-words">{rule}</p>
               </div>
             ))}
           </motion.div>
         )}
 
-        <motion.div variants={fadeUp} style={{ marginTop: 14 }}>
+        <motion.div variants={fadeUp} className="mt-3.5">
           <button
-            className="btn btn--secondary"
-            style={{ width: '100%', padding: 12, color: 'var(--danger)' }}
+            className={`${ui.btnSecondary} w-full py-3 !text-danger`}
             onClick={() => setShowLeaveConfirm(true)}
           >
             <LogOut size={14} /> Leave Household
@@ -490,15 +478,13 @@ export default function People() {
         <textarea
           autoFocus
           rows={4}
-          className="input"
-          style={{ resize: 'none', marginBottom: 14 }}
+          className={`${ui.input} resize-none mb-3.5`}
           placeholder="What's the announcement?"
           value={newAnnouncement}
           onChange={(e) => setNewAnnouncement(e.target.value)}
         />
         <button
-          className="btn btn--primary"
-          style={{ width: '100%', padding: 12 }}
+          className={`${ui.btnPrimary} w-full py-3`}
           onClick={handlePost}
           disabled={!newAnnouncement.trim() || submitting}
         >
@@ -507,101 +493,80 @@ export default function People() {
       </Modal>
 
       <Modal isOpen={showEditHousehold} onClose={() => setShowEditHousehold(false)} title="Edit household details">
-        <form onSubmit={handleSaveHousehold} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 8 }}>
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label className="input-label">Flat Name</label>
-              <input className="input" value={editName} onChange={(e) => setEditName(e.target.value)} required />
+        <form onSubmit={handleSaveHousehold} className="flex flex-col gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-[2fr_1fr] gap-2">
+            <div>
+              <label className={ui.label}>Flat Name</label>
+              <input className={ui.input} value={editName} onChange={(e) => setEditName(e.target.value)} required />
             </div>
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label className="input-label">Short Code</label>
+            <div>
+              <label className={ui.label}>Short Code</label>
               <input
-                className="input"
+                className={ui.input}
                 maxLength={5}
                 value={editShortName}
                 onChange={(e) => setEditShortName(e.target.value.toUpperCase())}
               />
             </div>
           </div>
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="input-label">Location</label>
-            <input className="input" value={editLocation} onChange={(e) => setEditLocation(e.target.value)} />
+          <div>
+            <label className={ui.label}>Location</label>
+            <input className={ui.input} value={editLocation} onChange={(e) => setEditLocation(e.target.value)} />
           </div>
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="input-label">Full Address</label>
-            <input className="input" value={editAddress} onChange={(e) => setEditAddress(e.target.value)} />
+          <div>
+            <label className={ui.label}>Full Address</label>
+            <input className={ui.input} value={editAddress} onChange={(e) => setEditAddress(e.target.value)} />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label className="input-label">Wi-Fi Name</label>
-              <input className="input" value={editWifiName} onChange={(e) => setEditWifiName(e.target.value)} />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label className={ui.label}>Wi-Fi Name</label>
+              <input className={ui.input} value={editWifiName} onChange={(e) => setEditWifiName(e.target.value)} />
             </div>
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label className="input-label">Wi-Fi Password</label>
-              <input className="input" value={editWifiPass} onChange={(e) => setEditWifiPass(e.target.value)} />
-            </div>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.5fr', gap: 8 }}>
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label className="input-label">Gate Code</label>
-              <input className="input" value={editGateCode} onChange={(e) => setEditGateCode(e.target.value)} />
-            </div>
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label className="input-label">Security Note</label>
-              <input className="input" value={editSecurityNote} onChange={(e) => setEditSecurityNote(e.target.value)} />
+            <div>
+              <label className={ui.label}>Wi-Fi Password</label>
+              <input className={ui.input} value={editWifiPass} onChange={(e) => setEditWifiPass(e.target.value)} />
             </div>
           </div>
-          <div className="form-group" style={{ marginBottom: 4 }}>
-            <label className="input-label">House Rules (one per line)</label>
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_1.5fr] gap-2">
+            <div>
+              <label className={ui.label}>Gate Code</label>
+              <input className={ui.input} value={editGateCode} onChange={(e) => setEditGateCode(e.target.value)} />
+            </div>
+            <div>
+              <label className={ui.label}>Security Note</label>
+              <input className={ui.input} value={editSecurityNote} onChange={(e) => setEditSecurityNote(e.target.value)} />
+            </div>
+          </div>
+          <div className="mb-1">
+            <label className={ui.label}>House Rules (one per line)</label>
             <textarea
               rows={4}
-              className="input"
+              className={ui.input}
               value={editRulesText}
               onChange={(e) => setEditRulesText(e.target.value)}
             />
           </div>
-          <button type="submit" className="btn btn--primary" style={{ padding: 12 }} disabled={submitting}>
+          <button type="submit" className={`${ui.btnPrimary} py-3`} disabled={submitting}>
             {submitting ? 'Saving...' : 'Save changes'}
           </button>
         </form>
       </Modal>
 
       <Modal isOpen={showInvite} onClose={() => setShowInvite(false)} title="Invite a Flatmate">
-        <p style={{ fontSize: 13, color: 'var(--sage-gray)', marginBottom: 16, lineHeight: 1.45 }}>
+        <p className="text-[13px] text-sage-gray mb-4 leading-snug">
           Share this unique invitation with your flatmate to add them to <strong>{household.name}</strong>:
         </p>
 
-        <div style={{ marginBottom: 16 }}>
-          <label
-            className="input-label"
-            style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 }}
-          >
+        <div className="mb-4">
+          <label className={`${ui.label} !text-[11px] !font-bold uppercase tracking-[0.5px] mb-1.5`}>
             Short Invite Code
           </label>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              padding: '10px 14px',
-              borderRadius: 10,
-              background: 'var(--secondary)',
-            }}
-          >
-            <span
-              style={{
-                flex: 1,
-                fontSize: 18,
-                fontWeight: 800,
-                letterSpacing: 3,
-                color: 'var(--charcoal)',
-                textAlign: 'center',
-              }}
-            >
+          <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-[10px] bg-secondary">
+            <span className="flex-1 text-[18px] font-extrabold tracking-[3px] text-charcoal text-center">
               {inviteCode}
             </span>
             <button
-              className="btn btn--secondary btn--sm"
+              className={`${ui.btnSecondary} ${ui.btnSm}`}
               onClick={() => {
                 if (household.inviteCode) {
                   navigator.clipboard?.writeText(household.inviteCode);
@@ -618,37 +583,15 @@ export default function People() {
         </div>
 
         {qrCodeDataUrl && (
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              padding: 14,
-              background: 'var(--card)',
-              border: '1px solid var(--border)',
-              borderRadius: 14,
-              marginBottom: 16,
-            }}
-          >
-            <img src={qrCodeDataUrl} alt="Invite QR Code" style={{ width: 170, height: 170, borderRadius: 8, display: 'block' }} />
-            <p style={{ fontSize: 11, fontWeight: 600, color: 'var(--sage-gray)', margin: '8px 0 0 0' }}>
-              Scan with phone camera to join
-            </p>
+          <div className="flex flex-col items-center p-3.5 bg-card border border-border rounded-[14px] mb-4">
+            <img src={qrCodeDataUrl} alt="Invite QR Code" className="w-[170px] h-[170px] rounded-lg block" />
+            <p className="text-[11px] font-semibold text-sage-gray mt-2">Scan with phone camera to join</p>
           </div>
         )}
 
-        <div style={{ marginBottom: isAdmin ? 20 : 4 }}>
+        <div className={isAdmin ? 'mb-5' : 'mb-1'}>
           <button
-            className="btn btn--secondary"
-            style={{
-              width: '100%',
-              padding: '10px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 6,
-              fontSize: 13,
-            }}
+            className={`${ui.btnSecondary} w-full py-2.5 text-[13px]`}
             onClick={() => {
               if (household.inviteCode) {
                 const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
@@ -666,23 +609,13 @@ export default function People() {
         </div>
 
         {isAdmin && (
-          <div style={{ borderTop: '1px solid var(--border)', paddingTop: 14 }}>
+          <div className="border-t border-border pt-3.5">
             <button
-              className="btn btn--ghost"
-              style={{
-                width: '100%',
-                padding: '8px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 6,
-                fontSize: 12,
-                color: 'var(--sage-gray)',
-              }}
+              className={`${ui.btnGhost} w-full py-2 !text-[12px] !text-sage-gray`}
               onClick={handleGenerateCode}
               disabled={generatingCode}
             >
-              <RefreshCw size={12} className={generatingCode ? 'rotating' : ''} />
+              <RefreshCw size={12} className={generatingCode ? 'animate-spin' : ''} />
               {generatingCode ? 'Generating...' : 'Generate New 24-Hour Code'}
             </button>
           </div>

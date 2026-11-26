@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
-import './Auth.css';
+import { ui } from '../utils/styles';
 
 export default function ForgotPassword() {
   const { forgotPassword, loading } = useAuth();
@@ -26,47 +26,53 @@ export default function ForgotPassword() {
   }
 
   return (
-    <div className="auth-page">
+    <div className="min-h-screen min-h-dvh flex items-center justify-center p-6 bg-background">
       <motion.div
-        className="auth-container"
+        className="w-full max-w-[380px]"
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4 }}
       >
-        <div className="auth-logo">dwellio</div>
-        <h1 className="auth-title">Reset password</h1>
-        <p className="auth-subtitle">We'll send you a link to reset your password</p>
+        <div className="text-[24px] font-extrabold text-forest tracking-[-0.5px] mb-7">dwellio</div>
+        <h1 className="text-[22px] font-extrabold text-charcoal mb-1.5">Reset password</h1>
+        <p className="text-[14px] text-sage-gray mb-7">We'll send you a link to reset your password</p>
 
         {result ? (
-          <div style={{ textAlign: 'center', padding: '24px 0' }}>
-            <p style={{ fontSize: 32, marginBottom: 12 }}>{result.emailConfigured ? '📬' : '🔐'}</p>
-            <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--charcoal)', marginBottom: 6 }}>
+          <div className="text-center py-6">
+            <p className="text-[32px] mb-3">{result.emailConfigured ? '📬' : '🔐'}</p>
+            <p className="text-[14px] font-semibold text-charcoal mb-1.5">
               {result.emailConfigured ? 'Check your email' : 'Reset Token Generated'}
             </p>
-            <p style={{ fontSize: 13, color: 'var(--sage-gray)', marginBottom: 20, lineHeight: 1.5 }}>
+            <p className="text-[13px] text-sage-gray mb-5 leading-normal">
               {result.emailConfigured
                 ? `If an account exists for ${email}, a reset link has been sent.`
                 : 'Email delivery (SMTP) is not configured on this server. Ask your administrator or check server development logs for the reset token, then continue below.'}
             </p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center' }}>
+            <div className="flex flex-col gap-2 items-center">
               {!result.emailConfigured && (
-                <Link to="/reset-password" className="btn btn--primary" style={{ display: 'inline-flex' }}>
+                <Link to="/reset-password" className={ui.btnPrimary}>
                   Enter Reset Token
                 </Link>
               )}
-              <Link to="/login" className="btn btn--secondary" style={{ display: 'inline-flex' }}>
+              <Link to="/login" className={ui.btnSecondary}>
                 Back to sign in
               </Link>
             </div>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="auth-form">
-            {localError && <div className="auth-error">{localError}</div>}
-            <div className="form-group">
-              <label className="input-label" htmlFor="forgot-email">Email</label>
+          <form onSubmit={handleSubmit} className="flex flex-col">
+            {localError && (
+              <div className="px-3.5 py-2.5 rounded-[10px] bg-danger/10 text-danger text-[13px] font-medium mb-3.5">
+                {localError}
+              </div>
+            )}
+            <div className={ui.formGroup}>
+              <label className={ui.label} htmlFor="forgot-email">
+                Email
+              </label>
               <input
                 id="forgot-email"
-                className="input"
+                className={ui.input}
                 type="email"
                 placeholder="you@email.com"
                 value={email}
@@ -74,14 +80,20 @@ export default function ForgotPassword() {
                 autoFocus
               />
             </div>
-            <button type="submit" className="btn btn--primary auth-submit" disabled={loading}>
+            <button
+              type="submit"
+              className={`${ui.btnPrimary} w-full !py-3 !text-[14px] mt-1`}
+              disabled={loading}
+            >
               {loading ? 'Requesting...' : 'Send reset link'}
             </button>
           </form>
         )}
 
-        <p className="auth-footer">
-          <Link to="/login" className="auth-link">Back to sign in</Link>
+        <p className="text-[13px] text-sage-gray text-center mt-6">
+          <Link to="/login" className="text-forest font-semibold hover:underline">
+            Back to sign in
+          </Link>
         </p>
       </motion.div>
     </div>
