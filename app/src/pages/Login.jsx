@@ -107,7 +107,10 @@ export default function Login() {
         </form>
 
         <p className="auth-footer">
-          Don't have an account? <Link to="/signup" className="auth-link">Create one</Link>
+          Don't have an account?{' '}
+          <Link to={codeParam ? `/signup?code=${encodeURIComponent(codeParam)}` : '/signup'} className="auth-link">
+            Create one
+          </Link>
         </p>
       </motion.div>
     </div>

@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus,
@@ -347,16 +348,27 @@ function BillModal({ isOpen, onClose, billToEdit, onSave }) {
 }
 
 export default function Bills() {
+  const navigate = useNavigate();
   const { user } = useAuth();
-  const { bills, addBill, updateBill, deleteBill, toggleBillPaid } = useHousehold();
+  const { bills, hasHousehold, loading, addBill, updateBill, deleteBill, toggleBillPaid } = useHousehold();
   const toast = useToast();
 
   const [tab, setTab] = useState('upcoming');
   const [searchQuery, setSearchQuery] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingBill, setEditingBill] = useState(null);
-  const [confirmPayId, setConfirmPayId] = useState(null);
+  const [confirmPayBill, setConfirmPayBill] = useState(null);
+  const [alsoRecordExpense, setAlsoRecordExpense] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+
+  const currentUserId = (user?.id || user?._id || '').toString();
+  const isAdmin = user?.role === 'Admin';
+  const canDeleteBill = (bill) => {
+    if (isAdmin) return true;
+    if (currentUserId && bill.payerId?.toString() === currentUserId) return true;
+    if (currentUserId && bill.createdById?.toString() === currentUserId) return true;
+    return false;
+  };
 
   // Filter & Search bills
   const filteredBills = useMemo(() => {
@@ -383,14 +395,20 @@ export default function Bills() {
   const totalPaid = useMemo(() => paidBills.reduce((s, b) => s + (Number(b.amount) || 0), 0), [paidBills]);
 
   // Handle Mark Paid / Unpaid
-  async function handleTogglePaid(billId) {
+  async function handleTogglePaid(billId, recordExpense = false) {
     try {
       const bill = bills.find(b => (b.id || b._id) === billId);
       const willBePaid = bill?.status !== 'paid';
-      await toggleBillPaid(billId);
-      toast.success(willBePaid ? `Marked "${bill?.name}" as paid!` : `Restored "${bill?.name}" to upcoming.`);
-    } catch {
-      toast.error('Failed to update bill status');
+      await toggleBillPaid(billId, { recordExpense });
+      toast.success(
+        willBePaid
+          ? recordExpense
+            ? `Marked "${bill?.name}" as paid & logged to Expenses!`
+            : `Marked "${bill?.name}" as paid!`
+          : `Restored "${bill?.name}" to upcoming.`
+      );
+    } catch (err) {
+      toast.error(err.message || 'Failed to update bill status');
     }
   }
 
@@ -418,9 +436,23 @@ export default function Bills() {
       await deleteBill(confirmDeleteId);
       toast.success(`Deleted "${b?.name || 'Bill'}"`);
       setConfirmDeleteId(null);
-    } catch {
-      toast.error('Failed to delete bill');
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete bill');
     }
+  }
+
+  if (!loading && !hasHousehold) {
+    return (
+      <div className="page">
+        <EmptyState
+          icon="🏠"
+          title="Join or create a household first"
+          description="Bills and rent tracking are scoped to your shared household."
+          action="Go to Home"
+          onAction={() => navigate('/')}
+        />
+      </div>
+    );
   }
 
   return (
@@ -657,7 +689,10 @@ export default function Bills() {
                               alignItems: 'center',
                               gap: 4,
                             }}
-                            onClick={() => setConfirmPayId(bId)}
+                            onClick={() => {
+                              setAlsoRecordExpense(false);
+                              setConfirmPayBill(bill);
+                            }}
                           >
                             <Check size={12} /> Mark paid
                           </button>
@@ -673,13 +708,15 @@ export default function Bills() {
                         </button>
 
                         {/* Delete Button */}
-                        <button
-                          className="btn-icon-soft btn-icon-soft--danger"
-                          title="Delete bill"
-                          onClick={() => setConfirmDeleteId(bId)}
-                        >
-                          <Trash2 size={12} />
-                        </button>
+                        {canDeleteBill(bill) && (
+                          <button
+                            className="btn-icon-soft btn-icon-soft--danger"
+                            title="Delete bill"
+                            onClick={() => setConfirmDeleteId(bId)}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        )}
                       </div>
                     </div>
                   </motion.div>
@@ -709,21 +746,62 @@ export default function Bills() {
         />
       )}
 
-      {/* Confirm Pay Dialog */}
-      <ConfirmDialog
-        isOpen={!!confirmPayId}
-        onClose={() => setConfirmPayId(null)}
-        onConfirm={() => {
-          if (confirmPayId) {
-            handleTogglePaid(confirmPayId);
-            setConfirmPayId(null);
-          }
-        }}
+      {/* Confirm Pay Modal */}
+      <Modal
+        isOpen={!!confirmPayBill}
+        onClose={() => setConfirmPayBill(null)}
         title="Mark bill as paid?"
-        message="This will notify everyone in the household that the bill has been settled."
-        confirmText="Confirm paid"
-        variant="primary"
-      />
+        size="sm"
+      >
+        <p style={{ fontSize: 13, color: 'var(--sage-gray)', lineHeight: 1.5, marginBottom: 14 }}>
+          This will mark <strong>{confirmPayBill?.name}</strong> ({formatCurrency(confirmPayBill?.amount || 0)}) as paid and notify everyone in your household.
+        </p>
+        {!confirmPayBill?.linkedExpense && (
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '10px 12px',
+              borderRadius: 10,
+              background: 'var(--secondary)',
+              fontSize: 12.5,
+              color: 'var(--charcoal)',
+              cursor: 'pointer',
+              marginBottom: 16,
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={alsoRecordExpense}
+              onChange={(e) => setAlsoRecordExpense(e.target.checked)}
+            />
+            <span>Also split {formatCurrency(confirmPayBill?.amount || 0)} in shared Expenses</span>
+          </label>
+        )}
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+          <button
+            type="button"
+            className="btn btn--secondary btn--sm"
+            onClick={() => setConfirmPayBill(null)}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn--primary btn--sm"
+            onClick={() => {
+              if (confirmPayBill) {
+                const id = confirmPayBill.id || confirmPayBill._id;
+                handleTogglePaid(id, alsoRecordExpense);
+                setConfirmPayBill(null);
+              }
+            }}
+          >
+            Confirm paid
+          </button>
+        </div>
+      </Modal>
 
       {/* Confirm Delete Dialog */}
       <ConfirmDialog

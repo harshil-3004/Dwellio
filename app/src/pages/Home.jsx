@@ -11,6 +11,7 @@ import { useNotification } from '../context/NotificationContext';
 import { useToast } from '../context/ToastContext';
 import Avatar from '../components/ui/Avatar';
 import Modal from '../components/ui/Modal';
+import { SkeletonCard } from '../components/ui/Skeleton';
 import TestNotificationModal from '../components/ui/TestNotificationModal';
 import { formatCurrency } from '../utils/formatCurrency';
 import { getGreeting } from '../utils/helpers';
@@ -35,8 +36,8 @@ export default function Home() {
 
   // Household Context
   const {
-    household, members, expenses, balances, chores, bills, shopping, activity,
-    loading, hasHousehold, toggleChore, createHousehold, joinHousehold,
+    household, members, balances, chores, bills, shopping, activity,
+    loading, hasHousehold, error, refetchAll, toggleChore, createHousehold, joinHousehold,
   } = useHousehold();
 
   // Setup / Join modals for users without a household
@@ -49,6 +50,23 @@ export default function Home() {
   const [submittingSetup, setSubmittingSetup] = useState(false);
 
   const userName = user?.name || 'Roommate';
+  const currentUserId = (user?.id || user?._id || '').toString();
+
+  async function handleToggleChore(choreId) {
+    try {
+      await toggleChore(choreId);
+    } catch (err) {
+      toast.error(err.message || 'Failed to update chore');
+    }
+  }
+
+  function formatBillDueText(bill) {
+    if (typeof bill.daysLeft !== 'number') return bill.due || 'Soon';
+    if (bill.daysLeft < 0) return `Overdue by ${Math.abs(bill.daysLeft)}d`;
+    if (bill.daysLeft === 0) return 'Due today';
+    if (bill.daysLeft === 1) return 'Due tomorrow';
+    return `in ${bill.daysLeft} days`;
+  }
 
   async function handleCreateFlat(e) {
     e.preventDefault();
@@ -80,7 +98,7 @@ export default function Home() {
     }
     setSubmittingSetup(true);
     try {
-      await joinHousehold(inviteCodeInput.trim().toUpperCase());
+      await joinHousehold(inviteCodeInput.trim());
       toast.success('Joined household successfully!');
       setShowJoinModal(false);
     } catch (err) {
@@ -135,8 +153,29 @@ export default function Home() {
           </div>
         </motion.div>
 
+        {/* ─── Loading skeleton ─── */}
+        {loading && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <SkeletonCard lines={2} />
+            <SkeletonCard lines={3} />
+          </div>
+        )}
+
+        {/* ─── Error state ─── */}
+        {!loading && error && !hasHousehold && (
+          <motion.div variants={fadeUp} className="card" style={{ padding: '24px 20px', marginBottom: 20, textAlign: 'center' }}>
+            <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--charcoal)', marginBottom: 6 }}>
+              Could not load your household
+            </p>
+            <p style={{ fontSize: 12, color: 'var(--sage-gray)', marginBottom: 14 }}>{error}</p>
+            <button className="btn btn--primary btn--sm" onClick={refetchAll}>
+              Retry
+            </button>
+          </motion.div>
+        )}
+
         {/* ─── If User has NO household yet ─── */}
-        {!hasHousehold && !loading && (
+        {!hasHousehold && !loading && !error && (
           <motion.div variants={fadeUp} className="card" style={{ padding: '24px 20px', marginBottom: 20, textAlign: 'center' }}>
             <div style={{
               width: 52,
@@ -218,7 +257,7 @@ export default function Home() {
                 </div>
                 <div className="home-bill__text">
                   <p className="home-bill__name">{upcomingBill.name} bill due</p>
-                  <p className="home-bill__meta">{formatCurrency(upcomingBill.amount)} · in {upcomingBill.daysLeft} days</p>
+                  <p className="home-bill__meta">{formatCurrency(upcomingBill.amount)} · {formatBillDueText(upcomingBill)}</p>
                 </div>
                 <ChevronRight size={16} className="home-household__chevron" />
               </motion.button>
@@ -240,11 +279,15 @@ export default function Home() {
                   <p style={{ fontSize: 13, color: 'var(--sage-gray)' }}>Nothing needs doing today ✓</p>
                 </div>
               ) : (
-                todayChores.map((chore, i) => (
+                todayChores.map((chore, i) => {
+                  const isMyChore =
+                    (chore.assigneeId && currentUserId && chore.assigneeId.toString() === currentUserId) ||
+                    chore.assignee === userName;
+                  return (
                   <button
                     key={chore.id}
                     className="card__row home-chore"
-                    onClick={() => toggleChore(chore.id)}
+                    onClick={() => handleToggleChore(chore.id)}
                     style={{ borderBottom: i < todayChores.length - 1 ? '1px solid var(--border)' : 'none' }}
                   >
                     <div className={`home-chore__check ${chore.done ? 'home-chore__check--done' : ''}`}>
@@ -257,9 +300,10 @@ export default function Home() {
                     <span className={`home-chore__label ${chore.done ? 'home-chore__label--done' : ''}`}>
                       {chore.label}
                     </span>
-                    <span className="home-chore__assignee">{chore.assignee === userName ? 'You' : chore.assignee}</span>
+                    <span className="home-chore__assignee">{isMyChore ? 'You' : chore.assignee}</span>
                   </button>
-                ))
+                  );
+                })
               )}
             </motion.div>
 

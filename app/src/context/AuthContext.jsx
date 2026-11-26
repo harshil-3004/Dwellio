@@ -3,6 +3,13 @@ import api from '../utils/api';
 
 const AuthContext = createContext(null);
 
+function applyTheme(theme) {
+  if (typeof document === 'undefined') return;
+  const isDark = theme === 'dark';
+  document.documentElement.classList.toggle('dark', isDark);
+  localStorage.setItem('dwellio_theme', isDark ? 'dark' : 'light');
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     try {
@@ -15,21 +22,46 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  // On mount: if we have a token but no user, re-fetch profile
+  const logout = useCallback(() => {
+    localStorage.removeItem('dwellio_token');
+    localStorage.removeItem('dwellio_user');
+    setUser(null);
+    setError(null);
+  }, []);
+
+  // Apply persisted theme immediately on mount
+  useEffect(() => {
+    const savedTheme = localStorage.getItem('dwellio_theme') || user?.theme || 'light';
+    applyTheme(savedTheme);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Always verify token and refresh user profile on mount when a token is present
   useEffect(() => {
     const token = localStorage.getItem('dwellio_token');
-    if (token && !user) {
-      api.get('/auth/me')
+    if (token) {
+      api
+        .get('/auth/me')
         .then((data) => {
           setUser(data);
           localStorage.setItem('dwellio_user', JSON.stringify(data));
+          if (data?.theme) {
+            applyTheme(data.theme);
+          }
         })
         .catch(() => {
-          localStorage.removeItem('dwellio_token');
-          localStorage.removeItem('dwellio_user');
+          // 401 handler clears token if invalid/expired; keep state safe on offline
         });
     }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Listen for 401 unauthorized events from central API client
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      logout();
+    };
+    window.addEventListener('dwellio:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('dwellio:unauthorized', handleUnauthorized);
+  }, [logout]);
 
   const login = useCallback(async (email, password) => {
     setLoading(true);
@@ -39,6 +71,9 @@ export function AuthProvider({ children }) {
       localStorage.setItem('dwellio_token', data.token);
       localStorage.setItem('dwellio_user', JSON.stringify(data.user));
       setUser(data.user);
+      if (data.user?.theme) {
+        applyTheme(data.user.theme);
+      }
       return data.user;
     } catch (err) {
       setError(err.message);
@@ -65,21 +100,12 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  const logout = useCallback(() => {
-    localStorage.removeItem('dwellio_token');
-    localStorage.removeItem('dwellio_user');
-    setUser(null);
-    setError(null);
-  }, []);
-
   const forgotPassword = useCallback(async (email) => {
     setLoading(true);
     setError(null);
     try {
-      // Backend doesn't have this yet — stub for now
-      await new Promise(r => setTimeout(r, 800));
-      if (!email) throw new Error('Email is required');
-      return true;
+      if (!email?.trim()) throw new Error('Email is required');
+      return await api.post('/auth/forgot-password', { email: email.trim().toLowerCase() });
     } catch (err) {
       setError(err.message);
       throw err;
@@ -87,6 +113,41 @@ export function AuthProvider({ children }) {
       setLoading(false);
     }
   }, []);
+
+  const resetPassword = useCallback(async (token, newPassword) => {
+    setLoading(true);
+    setError(null);
+    try {
+      return await api.post('/auth/reset-password', { token, newPassword });
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const updateProfile = useCallback(async (updates) => {
+    const updatedUser = await api.put('/auth/profile', updates);
+    setUser(updatedUser);
+    localStorage.setItem('dwellio_user', JSON.stringify(updatedUser));
+    if (updates.theme) {
+      applyTheme(updates.theme);
+    }
+    return updatedUser;
+  }, []);
+
+  const changePassword = useCallback(async (currentPassword, newPassword) => {
+    return api.put('/auth/password', { currentPassword, newPassword });
+  }, []);
+
+  const deleteAccount = useCallback(
+    async (password) => {
+      await api.delete('/auth/account', { password });
+      logout();
+    },
+    [logout]
+  );
 
   // Refresh user data from server (call after joining household, etc.)
   const refreshUser = useCallback(async () => {
@@ -96,15 +157,28 @@ export function AuthProvider({ children }) {
       localStorage.setItem('dwellio_user', JSON.stringify(data));
       return data;
     } catch {
-      // silently fail
+      return null;
     }
   }, []);
 
   return (
-    <AuthContext.Provider value={{
-      user, loading, error, login, signup, logout, forgotPassword,
-      refreshUser, isAuthenticated: !!user
-    }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        error,
+        login,
+        signup,
+        logout,
+        forgotPassword,
+        resetPassword,
+        updateProfile,
+        changePassword,
+        deleteAccount,
+        refreshUser,
+        isAuthenticated: !!user,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

@@ -16,6 +16,7 @@ import Profile from './pages/Profile';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
 import ForgotPassword from './pages/ForgotPassword';
+import ResetPassword from './pages/ResetPassword';
 import Onboarding from './pages/Onboarding';
 
 // Error Boundary to prevent blank screen crashes
@@ -87,7 +88,7 @@ function JoinRedirect() {
 
 export default function App() {
   const location = useLocation();
-  const isAuthPage = ['/login', '/signup', '/forgot-password', '/onboarding', '/join'].includes(location.pathname);
+  const isAuthPage = ['/login', '/signup', '/forgot-password', '/reset-password', '/onboarding', '/join'].includes(location.pathname);
 
   const routeContent = (
     <AnimatePresence mode="wait">
@@ -96,6 +97,7 @@ export default function App() {
         <Route path="/login" element={<PageTransition><Login /></PageTransition>} />
         <Route path="/signup" element={<PageTransition><Signup /></PageTransition>} />
         <Route path="/forgot-password" element={<PageTransition><ForgotPassword /></PageTransition>} />
+        <Route path="/reset-password" element={<PageTransition><ResetPassword /></PageTransition>} />
         <Route path="/join" element={<JoinRedirect />} />
 
         {/* Dedicated Household Onboarding */}

@@ -91,5 +91,8 @@ householdSchema.methods.generateInviteCode = function () {
   return { inviteCode: code, inviteToken: this.inviteToken, expiresAt: this.inviteExpiresAt };
 };
 
+householdSchema.index({ inviteCode: 1 });
+householdSchema.index({ inviteToken: 1 });
+
 const Household = mongoose.model('Household', householdSchema);
 export default Household;

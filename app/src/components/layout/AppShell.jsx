@@ -32,7 +32,7 @@ export default function AppShell({ children }) {
   const location = useLocation();
   const { user } = useAuth();
   const { unreadCount, toggleNotificationCenter } = useNotification();
-  const userName = user?.name || 'Harshil';
+  const userName = user?.name || 'Account';
 
   return (
     <div className="app-shell">

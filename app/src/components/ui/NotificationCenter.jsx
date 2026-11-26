@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Bell, CheckCheck, Trash2, X, ChevronRight, 
   Receipt, CheckSquare, ShoppingCart, FileText, 
-  Megaphone, Sparkles, Filter, CheckCircle2, Circle
+  Megaphone, Sparkles, CheckCircle2
 } from 'lucide-react';
 import { useNotification } from '../../context/NotificationContext';
 import Avatar from './Avatar';

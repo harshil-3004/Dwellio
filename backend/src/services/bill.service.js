@@ -1,16 +1,45 @@
 import Bill from '../models/Bill.js';
+import Household from '../models/Household.js';
 import User from '../models/User.js';
 import AppError from '../utils/AppError.js';
 import { createActivity } from './activity.service.js';
 import { fanOutNotification } from './notification.service.js';
+import { addExpense } from './expense.service.js';
+
+const BILL_POPULATE = [
+  { path: 'payer', select: 'name color avatar' },
+  { path: 'participants', select: 'name color avatar' },
+];
+
+function computeDueMeta(dueDate, fallbackDaysLeft = 0) {
+  if (!dueDate) {
+    return { parsedDueDate: null, computedDays: fallbackDaysLeft, formattedDue: null };
+  }
+  const parsedDueDate = new Date(dueDate);
+  if (isNaN(parsedDueDate.getTime())) {
+    return { parsedDueDate: null, computedDays: fallbackDaysLeft, formattedDue: null };
+  }
+  const now = new Date();
+  now.setHours(0, 0, 0, 0);
+  const target = new Date(parsedDueDate);
+  target.setHours(0, 0, 0, 0);
+  const computedDays = Math.ceil((target - now) / (1000 * 60 * 60 * 24));
+  const formattedDue = target.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return { parsedDueDate, computedDays, formattedDue };
+}
+
+function statusFromDays(daysLeft) {
+  if (daysLeft < 0) return 'overdue';
+  if (daysLeft <= 3) return 'due-soon';
+  return 'upcoming';
+}
 
 /**
  * Get all bills for a household.
  */
 export async function getBills(householdId) {
   const bills = await Bill.find({ household: householdId })
-    .populate('payer', 'name color avatar')
-    .populate('participants', 'name color avatar')
+    .populate(BILL_POPULATE)
     .sort({ createdAt: -1 });
 
   return bills.map(formatBillForFrontend);
@@ -19,69 +48,94 @@ export async function getBills(householdId) {
 /**
  * Add a new bill.
  */
-export async function addBill({ name, amount, due, dueDate, daysLeft, status, payerId, participantIds, icon, householdId, actorId, emitSocket }) {
-  let computedDue = due;
-  let parsedDueDate = dueDate ? new Date(dueDate) : null;
-  let computedDays = typeof daysLeft === 'number' ? daysLeft : 0;
+export async function addBill({
+  name,
+  amount,
+  due,
+  dueDate,
+  daysLeft,
+  status,
+  payerId,
+  participantIds,
+  icon,
+  householdId,
+  actorId,
+  emitSocket,
+}) {
+  const household = await Household.findById(householdId);
+  if (!household) throw new AppError('Household not found.', 404);
+  const memberIds = household.members.map((m) => m.toString());
 
-  if (parsedDueDate && !isNaN(parsedDueDate.getTime())) {
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-    const target = new Date(parsedDueDate);
-    target.setHours(0, 0, 0, 0);
-    computedDays = Math.ceil((target - now) / (1000 * 60 * 60 * 24));
-    if (!computedDue) {
-      computedDue = target.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const resolvedPayerId = (payerId || actorId).toString();
+  if (!memberIds.includes(resolvedPayerId)) {
+    throw new AppError('Payer must be a member of this household.', 400);
+  }
+
+  const rawParticipants =
+    Array.isArray(participantIds) && participantIds.length > 0
+      ? Array.from(new Set(participantIds.map((id) => id.toString())))
+      : [resolvedPayerId];
+
+  for (const pId of rawParticipants) {
+    if (!memberIds.includes(pId)) {
+      throw new AppError('All bill participants must be members of this household.', 400);
     }
   }
 
+  const { parsedDueDate, computedDays, formattedDue } = computeDueMeta(
+    dueDate,
+    typeof daysLeft === 'number' ? daysLeft : 0
+  );
+  const computedDue = due || formattedDue || 'Soon';
+
   let billStatus = status || 'upcoming';
   if (billStatus !== 'paid' && typeof computedDays === 'number') {
-    if (computedDays < 0) billStatus = 'overdue';
-    else if (computedDays <= 3) billStatus = 'due-soon';
-    else billStatus = 'upcoming';
+    billStatus = statusFromDays(computedDays);
+  }
+
+  const cleanAmount = Math.round(Number(amount) * 100) / 100;
+  if (!cleanAmount || cleanAmount <= 0) {
+    throw new AppError('Amount must be greater than 0.', 400);
   }
 
   const bill = await Bill.create({
-    name,
-    amount: Number(amount),
-    due: computedDue || 'Soon',
+    name: name.trim(),
+    amount: cleanAmount,
+    due: computedDue,
     dueDate: parsedDueDate,
     daysLeft: computedDays,
     status: billStatus,
-    payer: payerId,
-    participants: participantIds && participantIds.length > 0 ? participantIds : [payerId],
+    payer: resolvedPayerId,
+    createdBy: actorId || resolvedPayerId,
+    participants: rawParticipants,
     icon: icon || 'Zap',
     household: householdId,
   });
 
-  const populated = await Bill.findById(bill._id)
-    .populate('payer', 'name color avatar')
-    .populate('participants', 'name color avatar');
-
+  const populated = await Bill.findById(bill._id).populate(BILL_POPULATE);
   const formatted = formatBillForFrontend(populated);
 
   const actor = actorId ? await User.findById(actorId) : null;
   const actorName = actor?.name || populated.payer?.name || 'Someone';
 
   await createActivity({
-    text: `${actorName} added bill: ${name} (₹${Number(amount).toLocaleString('en-IN')})`,
-    actorId: actorId || payerId,
+    text: `${actorName} added bill: ${bill.name} (₹${cleanAmount.toLocaleString('en-IN')})`,
+    actorId: actorId || resolvedPayerId,
     type: 'bill',
     householdId,
   });
 
   await fanOutNotification({
-    actorId: actorId || payerId,
+    actorId: actorId || resolvedPayerId,
     actorName,
     householdId,
     type: 'bill',
     title: `📄 ${actorName} added a new bill`,
-    message: `${name} (₹${Number(amount).toLocaleString('en-IN')}) · due ${computedDue || 'Soon'}`,
+    message: `${bill.name} (₹${cleanAmount.toLocaleString('en-IN')}) · due ${computedDue}`,
     entityId: bill._id.toString(),
     entityType: 'bill',
     actionUrl: '/bills',
-    metadata: { billName: name, amount },
+    metadata: { billName: bill.name, amount: cleanAmount },
     emitSocket,
   });
 
@@ -93,44 +147,73 @@ export async function addBill({ name, amount, due, dueDate, daysLeft, status, pa
 }
 
 /**
- * Update a bill.
+ * Update a bill (strictly whitelisted fields).
  */
-export async function updateBill(billId, householdId, updates, emitSocket) {
-  let parsedDueDate = updates.dueDate ? new Date(updates.dueDate) : undefined;
-  if (parsedDueDate && !isNaN(parsedDueDate.getTime())) {
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-    const target = new Date(parsedDueDate);
-    target.setHours(0, 0, 0, 0);
-    updates.daysLeft = Math.ceil((target - now) / (1000 * 60 * 60 * 24));
-    if (!updates.due) {
-      updates.due = target.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+export async function updateBill(billId, householdId, rawUpdates, emitSocket) {
+  const existing = await Bill.findOne({ _id: billId, household: householdId });
+  if (!existing) throw new AppError('Bill not found.', 404);
+
+  const household = await Household.findById(householdId);
+  if (!household) throw new AppError('Household not found.', 404);
+  const memberIds = household.members.map((m) => m.toString());
+
+  if (typeof rawUpdates.name === 'string' && rawUpdates.name.trim()) {
+    existing.name = rawUpdates.name.trim();
+  }
+
+  if (rawUpdates.amount !== undefined) {
+    const cleanAmount = Math.round(Number(rawUpdates.amount) * 100) / 100;
+    if (!cleanAmount || cleanAmount <= 0) {
+      throw new AppError('Amount must be greater than 0.', 400);
     }
-    if (updates.status !== 'paid') {
-      updates.status = updates.daysLeft < 0 ? 'overdue' : (updates.daysLeft <= 3 ? 'due-soon' : 'upcoming');
+    existing.amount = cleanAmount;
+  }
+
+  if (typeof rawUpdates.icon === 'string' && rawUpdates.icon.trim()) {
+    existing.icon = rawUpdates.icon.trim();
+  }
+
+  if (rawUpdates.payerId) {
+    const pId = rawUpdates.payerId.toString();
+    if (!memberIds.includes(pId)) {
+      throw new AppError('Payer must be a member of this household.', 400);
     }
+    existing.payer = pId;
   }
 
-  if (updates.payerId) {
-    updates.payer = updates.payerId;
-    delete updates.payerId;
+  if (Array.isArray(rawUpdates.participantIds) && rawUpdates.participantIds.length > 0) {
+    const uniqueParticipants = Array.from(new Set(rawUpdates.participantIds.map((id) => id.toString())));
+    for (const pId of uniqueParticipants) {
+      if (!memberIds.includes(pId)) {
+        throw new AppError('All bill participants must be members of this household.', 400);
+      }
+    }
+    existing.participants = uniqueParticipants;
   }
-  if (updates.participantIds) {
-    updates.participants = updates.participantIds;
-    delete updates.participantIds;
+
+  if (rawUpdates.dueDate !== undefined) {
+    const { parsedDueDate, computedDays, formattedDue } = computeDueMeta(rawUpdates.dueDate, existing.daysLeft);
+    if (parsedDueDate) {
+      existing.dueDate = parsedDueDate;
+      existing.daysLeft = computedDays;
+      existing.due = typeof rawUpdates.due === 'string' && rawUpdates.due.trim() ? rawUpdates.due.trim() : formattedDue;
+      if (existing.status !== 'paid') {
+        existing.status = statusFromDays(computedDays);
+      }
+    }
+  } else if (typeof rawUpdates.due === 'string') {
+    existing.due = rawUpdates.due.trim();
   }
 
-  const bill = await Bill.findOneAndUpdate(
-    { _id: billId, household: householdId },
-    updates,
-    { new: true, runValidators: true }
-  )
-    .populate('payer', 'name color avatar')
-    .populate('participants', 'name color avatar');
+  if (rawUpdates.status && ['upcoming', 'due-soon', 'overdue', 'paid'].includes(rawUpdates.status)) {
+    existing.status = rawUpdates.status;
+  }
 
-  if (!bill) throw new AppError('Bill not found.', 404);
+  await existing.save();
 
-  const formatted = formatBillForFrontend(bill);
+  const populated = await Bill.findById(existing._id).populate(BILL_POPULATE);
+  const formatted = formatBillForFrontend(populated);
+
   if (emitSocket) {
     emitSocket(householdId.toString(), 'bill:updated', formatted, { room: true });
   }
@@ -138,17 +221,29 @@ export async function updateBill(billId, householdId, updates, emitSocket) {
 }
 
 /**
- * Delete a bill.
+ * Delete a bill (restricted to creator, payer, or Admin).
  */
 export async function deleteBill(billId, userId, householdId, emitSocket) {
-  const bill = await Bill.findOneAndDelete({ _id: billId, household: householdId });
-  if (!bill) throw new AppError('Bill not found.', 404);
+  const existing = await Bill.findOne({ _id: billId, household: householdId });
+  if (!existing) throw new AppError('Bill not found.', 404);
 
   const actor = await User.findById(userId);
-  const actorName = actor?.name || 'Someone';
+  if (!actor) throw new AppError('User not found.', 404);
+
+  const userIdStr = userId.toString();
+  const isAuthorized =
+    actor.role === 'Admin' ||
+    existing.payer?.toString() === userIdStr ||
+    (existing.createdBy && existing.createdBy.toString() === userIdStr);
+
+  if (!isAuthorized) {
+    throw new AppError('Only the bill creator, responsible payer, or a household admin can delete this bill.', 403);
+  }
+
+  await Bill.deleteOne({ _id: billId, household: householdId });
 
   await createActivity({
-    text: `${actorName} deleted bill "${bill.name}"`,
+    text: `${actor.name} deleted bill "${existing.name}"`,
     actorId: userId,
     type: 'bill',
     householdId,
@@ -162,25 +257,48 @@ export async function deleteBill(billId, userId, householdId, emitSocket) {
 }
 
 /**
- * Toggle a bill's paid status and notify.
+ * Toggle a bill's paid status and optionally record it in the Expenses ledger.
  */
-export async function toggleBillPaid(billId, userId, householdId, emitSocket) {
-  const bill = await Bill.findOne({ _id: billId, household: householdId })
-    .populate('payer', 'name');
+export async function toggleBillPaid(billId, userId, householdId, emitSocket, options = {}) {
+  const bill = await Bill.findOne({ _id: billId, household: householdId }).populate('payer', 'name');
   if (!bill) throw new AppError('Bill not found.', 404);
 
   const wasPaid = bill.status === 'paid';
   if (wasPaid) {
-    bill.status = (typeof bill.daysLeft === 'number' && bill.daysLeft <= 3 && bill.daysLeft >= 0) 
-      ? 'due-soon' 
-      : (bill.daysLeft < 0 ? 'overdue' : 'upcoming');
+    if (bill.dueDate) {
+      const { computedDays } = computeDueMeta(bill.dueDate, bill.daysLeft);
+      bill.daysLeft = computedDays;
+    }
+    bill.status = statusFromDays(typeof bill.daysLeft === 'number' ? bill.daysLeft : 0);
   } else {
     bill.status = 'paid';
   }
-  await bill.save();
 
   const actor = await User.findById(userId);
   const actorName = actor?.name || 'Someone';
+
+  // Optionally record paid bill into Expenses ledger once (tracked by bill.linkedExpense)
+  if (!wasPaid && options?.recordExpense && !bill.linkedExpense && bill.amount > 0) {
+    const participantIds =
+      bill.participants && bill.participants.length > 0
+        ? bill.participants.map((p) => p.toString())
+        : [bill.payer?._id?.toString() || userId.toString()];
+
+    const createdExpense = await addExpense({
+      title: `${bill.name} Bill`,
+      description: `Recorded from Bills (${bill.due || 'Settled'})`,
+      amount: bill.amount,
+      payerId: bill.payer?._id || bill.payer || userId,
+      createdById: userId,
+      splitType: 'equal',
+      participantIds,
+      householdId,
+      emitSocket,
+    });
+    bill.linkedExpense = createdExpense.id;
+  }
+
+  await bill.save();
 
   if (!wasPaid) {
     await createActivity({
@@ -206,10 +324,7 @@ export async function toggleBillPaid(billId, userId, householdId, emitSocket) {
     });
   }
 
-  const populated = await Bill.findById(bill._id)
-    .populate('payer', 'name color avatar')
-    .populate('participants', 'name color avatar');
-  
+  const populated = await Bill.findById(bill._id).populate(BILL_POPULATE);
   const formatted = formatBillForFrontend(populated);
 
   if (emitSocket) {
@@ -223,21 +338,14 @@ function formatBillForFrontend(doc) {
   const json = doc.toJSON();
   json.payer = doc.payer?.name || 'Unknown';
   json.payerId = doc.payer?._id || doc.payer;
-  json.participants = (doc.participants || []).map((p) =>
-    typeof p === 'object' ? p.name : p
-  );
-  json.participantIds = (doc.participants || []).map((p) =>
-    typeof p === 'object' ? (p._id || p.id) : p
-  );
+  json.createdById = doc.createdBy?._id || doc.createdBy || null;
+  json.participants = (doc.participants || []).map((p) => (typeof p === 'object' ? p.name : p));
+  json.participantIds = (doc.participants || []).map((p) => (typeof p === 'object' ? p._id || p.id : p));
 
-  // Recalculate dynamic daysLeft if dueDate exists
   if (doc.dueDate && json.status !== 'paid') {
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-    const target = new Date(doc.dueDate);
-    target.setHours(0, 0, 0, 0);
-    json.daysLeft = Math.ceil((target - now) / (1000 * 60 * 60 * 24));
-    json.status = json.daysLeft < 0 ? 'overdue' : (json.daysLeft <= 3 ? 'due-soon' : 'upcoming');
+    const { computedDays } = computeDueMeta(doc.dueDate, json.daysLeft);
+    json.daysLeft = computedDays;
+    json.status = statusFromDays(computedDays);
   }
 
   return json;

@@ -31,6 +31,8 @@ export default function TestNotificationModal({ isOpen, onClose }) {
   const [customMessage, setCustomMessage] = useState('');
   const [lastSent, setLastSent] = useState(null);
 
+  const effectiveActor = actorList.includes(customActor) ? customActor : actorList[0] || 'Roommate';
+
   const handleEnableNative = async () => {
     const perm = await requestNativePermission();
     if (perm === 'granted') {
@@ -45,7 +47,7 @@ export default function TestNotificationModal({ isOpen, onClose }) {
     }
   };
 
-  const currentActorName = customActor || actorList[0] || 'Roommate';
+  const currentActorName = effectiveActor;
 
   // Quick Preset Scenarios
   const PRESETS = [
@@ -407,7 +409,7 @@ export default function TestNotificationModal({ isOpen, onClose }) {
               {actorList.map((act) => (
                 <button
                   key={act}
-                  className={`chip ${customActor === act ? 'chip--active' : 'chip--inactive'}`}
+                  className={`chip ${effectiveActor === act ? 'chip--active' : 'chip--inactive'}`}
                   onClick={() => setCustomActor(act)}
                 >
                   {act}

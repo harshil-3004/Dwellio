@@ -5,18 +5,17 @@ import { usePWA } from '../../context/PWAContext';
 import './InstallPrompt.css';
 
 export default function InstallPrompt() {
-  const { isStandalone, isInstallable, isInstalled, promptInstall } = usePWA();
+  const { isStandalone, isInstallable, promptInstall } = usePWA();
   const [show, setShow] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
-  const [isIOS, setIsIOS] = useState(false);
+  const [isIOS] = useState(() =>
+    typeof window !== 'undefined' && /iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase())
+  );
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
     // If running in standalone installed mode, never show
     if (isStandalone) return;
-
-    const userAgent = window.navigator.userAgent.toLowerCase();
-    setIsIOS(/iphone|ipad|ipod/.test(userAgent));
 
     // Show after 1.2 seconds if in browser mode and not dismissed in this view
     const timer = setTimeout(() => {

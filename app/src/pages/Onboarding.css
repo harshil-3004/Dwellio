@@ -2,7 +2,7 @@
 
 .onboarding-page {
   min-height: 100vh;
-  background-color: var(--ivory, #F7F4EE);
+  background-color: var(--background, #F7F4EE);
   display: flex;
   flex-direction: column;
   padding: 16px 16px 40px;
@@ -179,7 +179,7 @@
 
 .onboarding-choice-card--primary {
   border-color: rgba(36, 59, 54, 0.2);
-  background: linear-gradient(180deg, #FFFFFF 0%, rgba(247, 244, 238, 0.5) 100%);
+  background: var(--card, #FFFFFF);
 }
 
 .onboarding-choice-icon {

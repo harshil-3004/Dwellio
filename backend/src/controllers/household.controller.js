@@ -1,5 +1,30 @@
 import catchAsync from '../utils/catchAsync.js';
+import AppError from '../utils/AppError.js';
+import Household from '../models/Household.js';
 import * as householdService from '../services/household.service.js';
+import { calculateHouseholdBalances, calculateSmartSettlementPlan } from '../services/balance.service.js';
+import { executeSmartSettlementPlan } from '../services/settlement.service.js';
+
+/**
+ * Resolve household ID ('current' or explicit ID) and enforce membership authorization.
+ */
+function resolveAuthorizedHouseholdId(req, { allowEmpty = false } = {}) {
+  const userHouseholdId = req.user.household;
+  if (!userHouseholdId) {
+    if (allowEmpty) return null;
+    throw new AppError('You are not a member of any household.', 400);
+  }
+
+  const paramId = req.params.id;
+  if (!paramId || paramId === 'current') {
+    return userHouseholdId;
+  }
+
+  if (!userHouseholdId.equals(paramId)) {
+    throw new AppError('You are not authorized to access this household.', 403);
+  }
+  return userHouseholdId;
+}
 
 export const create = catchAsync(async (req, res) => {
   const household = await householdService.createHousehold(req.user._id, req.body);
@@ -12,51 +37,73 @@ export const getCurrent = catchAsync(async (req, res) => {
 });
 
 export const update = catchAsync(async (req, res) => {
-  const household = await householdService.updateHousehold(req.params.id, req.user._id, req.body);
+  const householdId = resolveAuthorizedHouseholdId(req);
+  const household = await householdService.updateHousehold(householdId, req.user._id, req.body, req.emitSocket);
   res.status(200).json({ success: true, data: household });
 });
 
 export const generateInvite = catchAsync(async (req, res) => {
-  const result = await householdService.generateInviteCode(req.params.id, req.user._id);
+  const householdId = resolveAuthorizedHouseholdId(req);
+  const result = await householdService.generateInviteCode(householdId, req.user._id);
   res.status(200).json({ success: true, data: result });
 });
 
 export const join = catchAsync(async (req, res) => {
-  const household = await householdService.joinHousehold(req.user._id, req.body.inviteCode);
+  const household = await householdService.joinHousehold(req.user._id, req.body.inviteCode, req.emitSocket);
   res.status(200).json({ success: true, data: household });
 });
 
 export const removeMember = catchAsync(async (req, res) => {
-  await householdService.removeMember(req.params.id, req.params.userId, req.user._id);
+  const householdId = resolveAuthorizedHouseholdId(req);
+  await householdService.removeMember(householdId, req.params.userId, req.user._id, req.emitSocket);
   res.status(200).json({ success: true, message: 'Member removed.' });
 });
 
 export const getBalances = catchAsync(async (req, res) => {
-  const householdId = req.params.id === 'current' ? req.user.household : req.params.id;
+  const householdId = resolveAuthorizedHouseholdId(req, { allowEmpty: true });
   if (!householdId) {
     return res.status(200).json({
       success: true,
-      data: { youOwe: 0, owedToYou: 0, netBalance: 0, youOweList: [], owedToYouList: [], allDebts: [] },
+      data: {
+        youOwe: 0,
+        youOwePaise: 0,
+        owedToYou: 0,
+        owedToYouPaise: 0,
+        netBalance: 0,
+        netBalancePaise: 0,
+        youOweList: [],
+        owedToYouList: [],
+        allDebts: [],
+        memberSummaries: [],
+        smartSettlementEnabled: false,
+      },
     });
   }
-  const { calculateHouseholdBalances } = await import('../services/balance.service.js');
   const balances = await calculateHouseholdBalances(householdId, req.user._id);
   res.status(200).json({ success: true, data: balances });
 });
 
 export const getSettlementPlan = catchAsync(async (req, res) => {
-  const householdId = req.params.id === 'current' ? req.user.household : req.params.id;
+  const householdId = resolveAuthorizedHouseholdId(req, { allowEmpty: true });
   if (!householdId) {
-    return res.status(200).json({ success: true, data: { enabled: false, transactions: [] } });
+    return res.status(200).json({
+      success: true,
+      data: {
+        enabled: false,
+        originalTransactionsCount: 0,
+        optimizedTransactionsCount: 0,
+        paymentsSaved: 0,
+        transactions: [],
+        originalDebts: [],
+      },
+    });
   }
-  const { calculateSmartSettlementPlan } = await import('../services/balance.service.js');
   const plan = await calculateSmartSettlementPlan(householdId);
   res.status(200).json({ success: true, data: plan });
 });
 
 export const executeSmartSettle = catchAsync(async (req, res) => {
-  const householdId = req.params.id === 'current' ? req.user.household : req.params.id;
-  const { executeSmartSettlementPlan } = await import('../services/settlement.service.js');
+  const householdId = resolveAuthorizedHouseholdId(req);
   const settlements = await executeSmartSettlementPlan({
     householdId,
     createdById: req.user._id,
@@ -69,20 +116,26 @@ export const executeSmartSettle = catchAsync(async (req, res) => {
 });
 
 export const toggleSmartSettlement = catchAsync(async (req, res) => {
-  const householdId = req.params.id === 'current' ? req.user.household : req.params.id;
-  const Household = (await import('../models/Household.js')).default;
+  const householdId = resolveAuthorizedHouseholdId(req);
   const household = await Household.findById(householdId);
   if (!household) throw new AppError('Household not found.', 404);
 
   household.smartSettlementEnabled =
-    req.body.enabled !== undefined ? !!req.body.enabled : !household.smartSettlementEnabled;
+    req.body.enabled !== undefined ? Boolean(req.body.enabled) : !household.smartSettlementEnabled;
   await household.save();
 
   if (req.emitSocket) {
-    req.emitSocket(householdId.toString(), 'household:updated', { smartSettlementEnabled: household.smartSettlementEnabled }, { room: true });
+    req.emitSocket(
+      householdId.toString(),
+      'household:updated',
+      { smartSettlementEnabled: household.smartSettlementEnabled },
+      { room: true }
+    );
     req.emitSocket(householdId.toString(), 'balance:updated', { householdId }, { room: true });
   }
 
-  res.status(200).json({ success: true, data: { smartSettlementEnabled: household.smartSettlementEnabled } });
+  res.status(200).json({
+    success: true,
+    data: { smartSettlementEnabled: household.smartSettlementEnabled },
+  });
 });
-

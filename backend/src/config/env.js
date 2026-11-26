@@ -61,8 +61,13 @@ if (env.isProd) {
       throw new Error(`Missing required environment variable: ${key}`);
     }
   }
-  if (process.env.JWT_SECRET?.includes('dev') || process.env.JWT_SECRET?.includes('fallback')) {
-    throw new Error('JWT_SECRET must not contain development placeholder values in production');
+  if (
+    process.env.JWT_SECRET?.includes('dev') ||
+    process.env.JWT_SECRET?.includes('fallback') ||
+    process.env.JWT_SECRET?.includes('change-this') ||
+    process.env.JWT_SECRET.length < 16
+  ) {
+    throw new Error('JWT_SECRET must be a strong secret (at least 16 chars) and not contain placeholder values in production');
   }
 }
 

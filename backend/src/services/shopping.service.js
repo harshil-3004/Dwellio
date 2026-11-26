@@ -21,15 +21,15 @@ export async function addShoppingItem({ label, quantity, category, userId, house
   const user = await User.findById(userId);
 
   const item = await ShoppingItem.create({
-    label,
-    quantity: quantity || '',
-    category: category || 'Other',
+    label: label.trim(),
+    quantity: quantity ? String(quantity).trim() : '',
+    category: category ? String(category).trim() : 'Other',
     addedBy: userId,
     household: householdId,
   });
 
   const actorName = user?.name || 'Someone';
-  const qtyText = quantity && quantity !== '1' ? ` (${quantity})` : '';
+  const qtyText = item.quantity && item.quantity !== '1' ? ` (${item.quantity})` : '';
 
   await fanOutNotification({
     actorId: userId,
@@ -37,23 +37,22 @@ export async function addShoppingItem({ label, quantity, category, userId, house
     householdId,
     type: 'shopping',
     title: `🛒 ${actorName} added an item`,
-    message: `${label}${qtyText} · Added to shared shopping list`,
+    message: `${item.label}${qtyText} · Added to shared shopping list`,
     entityId: item._id.toString(),
     entityType: 'shopping',
     actionUrl: '/shopping',
-    metadata: { name: label, quantity },
+    metadata: { name: item.label, quantity: item.quantity },
     emitSocket,
   });
 
+  const populated = await ShoppingItem.findById(item._id).populate('addedBy', 'name color avatar');
+  const formatted = formatShoppingForFrontend(populated);
+
   if (emitSocket) {
-    const populated = await ShoppingItem.findById(item._id)
-      .populate('addedBy', 'name color avatar');
-    emitSocket(householdId.toString(), 'shopping:added', formatShoppingForFrontend(populated), { room: true });
+    emitSocket(householdId.toString(), 'shopping:added', formatted, { room: true });
   }
 
-  const populated = await ShoppingItem.findById(item._id)
-    .populate('addedBy', 'name color avatar');
-  return formatShoppingForFrontend(populated);
+  return formatted;
 }
 
 /**
@@ -77,7 +76,7 @@ export async function toggleShoppingItem(itemId, userId, householdId, emitSocket
       householdId,
       type: 'shopping',
       title: `🛒 ${actorName} marked "${item.label}" as purchased`,
-      message: `Item checked off the shopping list.`,
+      message: 'Item checked off the shopping list.',
       entityId: itemId,
       entityType: 'shopping',
       actionUrl: '/shopping',
@@ -86,11 +85,14 @@ export async function toggleShoppingItem(itemId, userId, householdId, emitSocket
     });
   }
 
+  const populated = await ShoppingItem.findById(item._id).populate('addedBy', 'name color avatar');
+  const formatted = formatShoppingForFrontend(populated);
+
   if (emitSocket) {
-    emitSocket(householdId.toString(), 'shopping:toggled', { id: itemId, done: item.done }, { room: true });
+    emitSocket(householdId.toString(), 'shopping:toggled', formatted, { room: true });
   }
 
-  return item;
+  return formatted;
 }
 
 /**

@@ -10,7 +10,7 @@ const billSchema = new mongoose.Schema(
     amount: {
       type: Number,
       required: [true, 'Amount is required'],
-      min: [0, 'Amount must be positive'],
+      min: [0.01, 'Amount must be greater than 0'],
     },
     due: {
       type: String,
@@ -32,6 +32,16 @@ const billSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: true,
+    },
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    linkedExpense: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Expense',
+      default: null,
     },
     participants: [
       {

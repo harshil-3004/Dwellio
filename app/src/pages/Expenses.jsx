@@ -1,8 +1,10 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus,
   Trash2,
+  Edit3,
   Users,
   Search,
   ChevronRight,
@@ -10,11 +12,9 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
-  Calendar,
-  CreditCard,
-  Banknote,
-  Building,
-  Layers,
+  Repeat,
+  Play,
+  Pause,
 } from 'lucide-react';
 import { useHousehold } from '../context/HouseholdContext';
 import { useAuth } from '../context/AuthContext';
@@ -28,87 +28,142 @@ import './Expenses.css';
 
 const PAYMENT_METHODS = ['UPI', 'Cash', 'Bank Transfer', 'Other'];
 
-// ─── ADD EXPENSE MODAL ──────────────────────────────────────
-function AddExpenseModal({ isOpen, onClose, onAdd }) {
+// ─── ADD / EDIT EXPENSE MODAL ───────────────────────────────
+function ExpenseFormModal({ isOpen, onClose, onSave, expenseToEdit = null }) {
   const { members } = useHousehold();
   const { user } = useAuth();
 
   const currentUserName = user?.name || 'You';
-  const memberList =
-    members && members.length > 0
-      ? members
-      : [{ id: user?.id || user?._id || 'self', name: currentUserName }];
+  const currentUserId = (user?.id || user?._id || '').toString();
+  const memberList = useMemo(
+    () =>
+      members && members.length > 0
+        ? members
+        : [{ id: currentUserId || 'self', name: currentUserName }],
+    [members, currentUserId, currentUserName]
+  );
 
   const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
-  const [paidBy, setPaidBy] = useState(currentUserName);
+  const [paidById, setPaidById] = useState('');
   const [splitType, setSplitType] = useState('equal');
-  const [participants, setParticipants] = useState(memberList.map((m) => m.name));
+  const [participantIds, setParticipantIds] = useState([]);
   const [customShares, setCustomShares] = useState({});
   const [percentageShares, setPercentageShares] = useState({});
   const [ratioShares, setRatioShares] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
 
-  function toggleParticipant(name) {
-    setParticipants((prev) =>
-      prev.includes(name) ? prev.filter((p) => p !== name) : [...prev, name]
+  const getMemberId = (m) => (m.id || m._id || m.name).toString();
+
+  // Sync modal state when opening or switching between Add/Edit
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const allMemberIds = memberList.map(getMemberId);
+    if (expenseToEdit) {
+      setTitle(expenseToEdit.title || '');
+      setDescription(expenseToEdit.description || '');
+      setAmount(expenseToEdit.amount ? String(expenseToEdit.amount) : '');
+      const editPayerId = (expenseToEdit.payerId || currentUserId || allMemberIds[0] || '').toString();
+      setPaidById(editPayerId);
+
+      const editSplit = expenseToEdit.splitType === 'custom' ? 'exact' : expenseToEdit.splitType || 'equal';
+      setSplitType(editSplit);
+
+      const editShares = expenseToEdit.shares || [];
+      const pIds =
+        editShares.length > 0
+          ? editShares.map((s) => (s.userId || s.user).toString())
+          : (expenseToEdit.participantIds || allMemberIds).map((id) => id.toString());
+      setParticipantIds(pIds.length > 0 ? pIds : allMemberIds);
+
+      const exactMap = {};
+      const pctMap = {};
+      const totalAmt = Number(expenseToEdit.amount) || 0;
+      editShares.forEach((s) => {
+        const uid = (s.userId || s.user).toString();
+        exactMap[uid] = String(s.amount ?? (s.amountPaise || 0) / 100);
+        if (totalAmt > 0) {
+          pctMap[uid] = +((((s.amount ?? (s.amountPaise || 0) / 100) / totalAmt) * 100).toFixed(2));
+        }
+      });
+      setCustomShares(exactMap);
+      setPercentageShares(pctMap);
+      setRatioShares({});
+    } else {
+      setTitle('');
+      setDescription('');
+      setAmount('');
+      const defaultPayer =
+        allMemberIds.includes(currentUserId) ? currentUserId : allMemberIds[0] || '';
+      setPaidById(defaultPayer);
+      setSplitType('equal');
+      setParticipantIds(allMemberIds);
+      setCustomShares({});
+      setPercentageShares({});
+      setRatioShares({});
+    }
+    setErrors({});
+  }, [isOpen, expenseToEdit, memberList, currentUserId]);
+
+  function toggleParticipant(id) {
+    setParticipantIds((prev) =>
+      prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]
     );
+    setErrors((prev) => ({ ...prev, participants: null, split: null }));
   }
 
-  function handleCustomShareChange(memberName, val) {
-    setCustomShares((prev) => ({ ...prev, [memberName]: val }));
+  function handleCustomShareChange(id, val) {
+    setCustomShares((prev) => ({ ...prev, [id]: val }));
     setErrors((prev) => ({ ...prev, split: null }));
   }
 
-  function handlePercentageChange(memberName, val) {
-    setPercentageShares((prev) => ({ ...prev, [memberName]: val }));
+  function handlePercentageChange(id, val) {
+    setPercentageShares((prev) => ({ ...prev, [id]: val }));
     setErrors((prev) => ({ ...prev, split: null }));
   }
 
-  function handleRatioChange(memberName, val) {
+  function handleRatioChange(id, val) {
     const num = Math.max(1, parseInt(val, 10) || 1);
-    setRatioShares((prev) => ({ ...prev, [memberName]: num }));
+    setRatioShares((prev) => ({ ...prev, [id]: num }));
     setErrors((prev) => ({ ...prev, split: null }));
   }
 
-  function handleRatioStep(memberName, delta) {
+  function handleRatioStep(id, delta) {
     setRatioShares((prev) => {
-      const current = prev[memberName] !== undefined ? prev[memberName] : 1;
-      const nextVal = Math.max(1, current + delta);
-      return { ...prev, [memberName]: nextVal };
+      const current = prev[id] !== undefined ? prev[id] : 1;
+      return { ...prev, [id]: Math.max(1, current + delta) };
     });
     setErrors((prev) => ({ ...prev, split: null }));
   }
 
   const parsedAmount = parseFloat(amount) || 0;
 
-  // Exact custom total
   const customTotal = useMemo(() => {
-    return participants.reduce((acc, name) => acc + (parseFloat(customShares[name]) || 0), 0);
-  }, [participants, customShares]);
+    return participantIds.reduce((acc, id) => acc + (parseFloat(customShares[id]) || 0), 0);
+  }, [participantIds, customShares]);
 
-  // Percentage total
   const percentageTotal = useMemo(() => {
-    return participants.reduce((acc, name) => acc + (parseFloat(percentageShares[name]) || 0), 0);
-  }, [participants, percentageShares]);
+    return participantIds.reduce((acc, id) => acc + (parseFloat(percentageShares[id]) || 0), 0);
+  }, [participantIds, percentageShares]);
 
-  // Shares/ratio total
   const ratioTotal = useMemo(() => {
-    return participants.reduce((acc, name) => acc + (parseFloat(ratioShares[name] ?? 1) || 1), 0);
-  }, [participants, ratioShares]);
+    return participantIds.reduce((acc, id) => acc + (parseFloat(ratioShares[id] ?? 1) || 1), 0);
+  }, [participantIds, ratioShares]);
 
   function splitPercentageEvenly() {
-    if (participants.length === 0) return;
-    const n = participants.length;
+    if (participantIds.length === 0) return;
+    const n = participantIds.length;
     const base = +(100 / n).toFixed(2);
     const newPcts = {};
     let running = 0;
-    participants.forEach((name, idx) => {
+    participantIds.forEach((id, idx) => {
       if (idx === n - 1) {
-        newPcts[name] = +(100 - running).toFixed(2);
+        newPcts[id] = +(100 - running).toFixed(2);
       } else {
-        newPcts[name] = base;
+        newPcts[id] = base;
         running += base;
       }
     });
@@ -118,8 +173,8 @@ function AddExpenseModal({ isOpen, onClose, onAdd }) {
 
   function resetSharesEvenly() {
     const newShares = {};
-    participants.forEach((name) => {
-      newShares[name] = 1;
+    participantIds.forEach((id) => {
+      newShares[id] = 1;
     });
     setRatioShares(newShares);
     setErrors((prev) => ({ ...prev, split: null }));
@@ -131,18 +186,26 @@ function AddExpenseModal({ isOpen, onClose, onAdd }) {
     if (!amount || isNaN(parsedAmount) || parsedAmount <= 0) {
       errs.amount = 'Enter a valid amount';
     }
-    if (participants.length === 0) {
+    if (participantIds.length === 0) {
       errs.participants = 'Select at least 1 participant';
     }
 
     if (splitType === 'exact' || splitType === 'custom') {
-      const roundedTotal = Math.round(customTotal * 100);
-      const targetPaise = Math.round(parsedAmount * 100);
-      if (roundedTotal !== targetPaise) {
-        errs.split = `Exact shares sum to ₹${customTotal.toFixed(2)}, which must equal total ₹${parsedAmount.toFixed(2)}`;
+      const hasNegative = participantIds.some((id) => (parseFloat(customShares[id]) || 0) < 0);
+      if (hasNegative) {
+        errs.split = 'Individual shares cannot be negative';
+      } else {
+        const roundedTotal = Math.round(customTotal * 100);
+        const targetPaise = Math.round(parsedAmount * 100);
+        if (roundedTotal !== targetPaise) {
+          errs.split = `Exact shares sum to ₹${customTotal.toFixed(2)}, which must equal total ₹${parsedAmount.toFixed(2)}`;
+        }
       }
     } else if (splitType === 'percentage') {
-      if (Math.abs(percentageTotal - 100) > 0.05) {
+      const hasNegative = participantIds.some((id) => (parseFloat(percentageShares[id]) || 0) < 0);
+      if (hasNegative) {
+        errs.split = 'Percentages cannot be negative';
+      } else if (Math.abs(percentageTotal - 100) > 0.05) {
         errs.split = `Percentages sum to ${percentageTotal.toFixed(2)}%, which must equal 100%`;
       }
     } else if (splitType === 'shares') {
@@ -159,51 +222,59 @@ function AddExpenseModal({ isOpen, onClose, onAdd }) {
     if (!validate()) return;
     setSubmitting(true);
     try {
-      const payerObj = memberList.find((m) => m.name === paidBy) || memberList[0];
-      const participantObjs = memberList.filter((m) => participants.includes(m.name));
-
+      const selectedMembers = memberList.filter((m) => participantIds.includes(getMemberId(m)));
+      let activeParticipantIds = selectedMembers.map(getMemberId);
       let sharesPayload = null;
+
       if (splitType === 'exact' || splitType === 'custom') {
-        sharesPayload = participantObjs.map((m) => ({
-          userId: m.id || m._id,
-          amountPaise: Math.round((parseFloat(customShares[m.name]) || 0) * 100),
-        }));
+        const nonZero = selectedMembers
+          .map((m) => ({
+            userId: getMemberId(m),
+            amountPaise: Math.round((parseFloat(customShares[getMemberId(m)]) || 0) * 100),
+          }))
+          .filter((s) => s.amountPaise > 0);
+        sharesPayload = nonZero;
+        activeParticipantIds = nonZero.map((s) => s.userId);
       } else if (splitType === 'percentage') {
-        sharesPayload = participantObjs.map((m) => ({
-          userId: m.id || m._id,
-          percentage: parseFloat(percentageShares[m.name]) || 0,
-        }));
+        const nonZero = selectedMembers
+          .map((m) => ({
+            userId: getMemberId(m),
+            percentage: parseFloat(percentageShares[getMemberId(m)]) || 0,
+          }))
+          .filter((s) => s.percentage > 0);
+        sharesPayload = nonZero;
+        activeParticipantIds = nonZero.map((s) => s.userId);
       } else if (splitType === 'shares') {
-        sharesPayload = participantObjs.map((m) => ({
-          userId: m.id || m._id,
-          shares: parseFloat(ratioShares[m.name] ?? 1) || 1,
+        sharesPayload = selectedMembers.map((m) => ({
+          userId: getMemberId(m),
+          shares: parseFloat(ratioShares[getMemberId(m)] ?? 1) || 1,
         }));
       }
 
-      await onAdd({
+      const payload = {
         title: title.trim(),
+        description: description.trim(),
         amount: parsedAmount,
-        payerId: payerObj?.id || payerObj?._id,
+        payerId: paidById || getMemberId(memberList[0]),
         splitType,
-        participantIds: participantObjs.map((m) => m.id || m._id),
+        participantIds: activeParticipantIds,
         shares: sharesPayload,
-      });
+      };
+      if (expenseToEdit?.id) {
+        payload.id = expenseToEdit.id;
+      }
 
-      setTitle('');
-      setAmount('');
-      setCustomShares({});
-      setPercentageShares({});
-      setRatioShares({});
+      await onSave(payload);
       onClose();
     } catch {
-      // Error handled by caller
+      // Error toast handled by caller
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Add shared expense">
+    <Modal isOpen={isOpen} onClose={onClose} title={expenseToEdit ? 'Edit expense' : 'Add shared expense'}>
       <div className="form-group">
         <label className="input-label">Description</label>
         <input
@@ -217,6 +288,16 @@ function AddExpenseModal({ isOpen, onClose, onAdd }) {
           autoFocus
         />
         {errors.title && <p className="input-error">{errors.title}</p>}
+      </div>
+
+      <div className="form-group">
+        <label className="input-label">Notes (optional)</label>
+        <input
+          className="input"
+          placeholder="Optional details..."
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+        />
       </div>
 
       <div className="form-group">
@@ -254,16 +335,20 @@ function AddExpenseModal({ isOpen, onClose, onAdd }) {
       <div className="form-group">
         <label className="input-label">Paid by</label>
         <div className="expense-member-chips">
-          {memberList.map((m) => (
-            <button
-              key={m.id || m._id || m.name}
-              type="button"
-              className={`chip ${paidBy === m.name ? 'chip--active' : 'chip--inactive'}`}
-              onClick={() => setPaidBy(m.name)}
-            >
-              {m.name === currentUserName ? 'You' : m.name}
-            </button>
-          ))}
+          {memberList.map((m) => {
+            const mId = getMemberId(m);
+            const isSelf = currentUserId ? mId === currentUserId : m.name === currentUserName;
+            return (
+              <button
+                key={mId}
+                type="button"
+                className={`chip ${paidById === mId ? 'chip--active' : 'chip--inactive'}`}
+                onClick={() => setPaidById(mId)}
+              >
+                {isSelf ? 'You' : m.name}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -282,7 +367,7 @@ function AddExpenseModal({ isOpen, onClose, onAdd }) {
           </button>
           <button
             type="button"
-            className={`chip ${splitType === 'exact' ? 'chip--active' : 'chip--inactive'}`}
+            className={`chip ${splitType === 'exact' || splitType === 'custom' ? 'chip--active' : 'chip--inactive'}`}
             onClick={() => {
               setSplitType('exact');
               setErrors((prev) => ({ ...prev, split: null }));
@@ -316,65 +401,72 @@ function AddExpenseModal({ isOpen, onClose, onAdd }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
           <Users size={12} style={{ color: 'var(--sage-gray)' }} />
           <span style={{ fontSize: 11, color: 'var(--sage-gray)' }}>Participants:</span>
-          {memberList.map((m) => (
-            <button
-              key={m.id || m._id || m.name}
-              type="button"
-              className={`chip ${participants.includes(m.name) ? 'chip--active' : 'chip--inactive'}`}
-              onClick={() => toggleParticipant(m.name)}
-              style={{ fontSize: 11, padding: '3px 10px' }}
-            >
-              {m.name === currentUserName ? 'You' : m.name}
-            </button>
-          ))}
+          {memberList.map((m) => {
+            const mId = getMemberId(m);
+            const isSelf = currentUserId ? mId === currentUserId : m.name === currentUserName;
+            return (
+              <button
+                key={mId}
+                type="button"
+                className={`chip ${participantIds.includes(mId) ? 'chip--active' : 'chip--inactive'}`}
+                onClick={() => toggleParticipant(mId)}
+                style={{ fontSize: 11, padding: '3px 10px' }}
+              >
+                {isSelf ? 'You' : m.name}
+              </button>
+            );
+          })}
         </div>
 
-        {/* EQUAL SPLIT PREVIEW */}
         {splitType === 'equal' && (
-          <div style={{ padding: '8px 12px', background: 'var(--sand-light, rgba(0,0,0,0.03))', borderRadius: 8, fontSize: 12, color: 'var(--sage-gray)', marginTop: 8 }}>
-            Each participant pays <strong>{formatCurrency(parsedAmount / (participants.length || 1))}</strong> ({participants.length} {participants.length === 1 ? 'person' : 'people'})
+          <div style={{ padding: '8px 12px', background: 'var(--secondary)', borderRadius: 8, fontSize: 12, color: 'var(--sage-gray)', marginTop: 8 }}>
+            Each participant pays <strong>{formatCurrency(parsedAmount / (participantIds.length || 1))}</strong> ({participantIds.length} {participantIds.length === 1 ? 'person' : 'people'})
           </div>
         )}
 
-        {/* EXACT SPLIT INPUTS */}
         {(splitType === 'exact' || splitType === 'custom') && (
           <div className="custom-split-table">
             <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--sage-gray)' }}>
               Enter exact amount for each flatmate:
             </span>
             {memberList
-              .filter((m) => participants.includes(m.name))
-              .map((m) => (
-                <div key={m.id || m._id || m.name} className="custom-split-row">
-                  <Avatar name={m.name} size="xs" />
-                  <span style={{ flex: 1, fontSize: 12, fontWeight: 500, color: 'var(--charcoal)' }}>
-                    {m.name === currentUserName ? 'You' : m.name}
-                  </span>
-                  <div style={{ position: 'relative', width: 110 }}>
-                    <span
-                      style={{
-                        position: 'absolute',
-                        left: 10,
-                        top: '50%',
-                        transform: 'translateY(-50%)',
-                        color: 'var(--sage-gray)',
-                        fontSize: 12,
-                      }}
-                    >
-                      ₹
+              .filter((m) => participantIds.includes(getMemberId(m)))
+              .map((m) => {
+                const mId = getMemberId(m);
+                const isSelf = currentUserId ? mId === currentUserId : m.name === currentUserName;
+                return (
+                  <div key={mId} className="custom-split-row">
+                    <Avatar name={m.name} size="xs" />
+                    <span style={{ flex: 1, fontSize: 12, fontWeight: 500, color: 'var(--charcoal)' }}>
+                      {isSelf ? 'You' : m.name}
                     </span>
-                    <input
-                      type="number"
-                      step="0.01"
-                      className="input"
-                      style={{ paddingLeft: 24, paddingRight: 8, height: 32, fontSize: 12 }}
-                      placeholder="0.00"
-                      value={customShares[m.name] || ''}
-                      onChange={(e) => handleCustomShareChange(m.name, e.target.value)}
-                    />
+                    <div style={{ position: 'relative', width: 110 }}>
+                      <span
+                        style={{
+                          position: 'absolute',
+                          left: 10,
+                          top: '50%',
+                          transform: 'translateY(-50%)',
+                          color: 'var(--sage-gray)',
+                          fontSize: 12,
+                        }}
+                      >
+                        ₹
+                      </span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        className="input"
+                        style={{ paddingLeft: 24, paddingRight: 8, height: 32, fontSize: 12 }}
+                        placeholder="0.00"
+                        value={customShares[mId] || ''}
+                        onChange={(e) => handleCustomShareChange(mId, e.target.value)}
+                      />
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginTop: 4 }}>
               <span style={{ color: 'var(--sage-gray)' }}>Total allocated:</span>
               <span
@@ -392,7 +484,6 @@ function AddExpenseModal({ isOpen, onClose, onAdd }) {
           </div>
         )}
 
-        {/* PERCENTAGE SPLIT INPUTS */}
         {splitType === 'percentage' && (
           <div className="custom-split-table">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}>
@@ -404,28 +495,29 @@ function AddExpenseModal({ isOpen, onClose, onAdd }) {
               </button>
             </div>
             {memberList
-              .filter((m) => participants.includes(m.name))
+              .filter((m) => participantIds.includes(getMemberId(m)))
               .map((m) => {
-                const pct = parseFloat(percentageShares[m.name]) || 0;
+                const mId = getMemberId(m);
+                const isSelf = currentUserId ? mId === currentUserId : m.name === currentUserName;
+                const pct = parseFloat(percentageShares[mId]) || 0;
                 const convertedRupees = (pct * parsedAmount) / 100;
                 return (
-                  <div key={m.id || m._id || m.name} className="custom-split-row">
+                  <div key={mId} className="custom-split-row">
                     <Avatar name={m.name} size="xs" />
                     <span style={{ flex: 1, fontSize: 12, fontWeight: 500, color: 'var(--charcoal)' }}>
-                      {m.name === currentUserName ? 'You' : m.name}
+                      {isSelf ? 'You' : m.name}
                     </span>
-                    <span className="split-preview-badge">
-                      {formatCurrency(convertedRupees)}
-                    </span>
+                    <span className="split-preview-badge">{formatCurrency(convertedRupees)}</span>
                     <div style={{ position: 'relative', width: 85 }}>
                       <input
                         type="number"
                         step="0.1"
+                        min="0"
                         className="input"
                         style={{ paddingLeft: 10, paddingRight: 22, height: 32, fontSize: 12, textAlign: 'right' }}
                         placeholder="0"
-                        value={percentageShares[m.name] ?? ''}
-                        onChange={(e) => handlePercentageChange(m.name, e.target.value)}
+                        value={percentageShares[mId] ?? ''}
+                        onChange={(e) => handlePercentageChange(mId, e.target.value)}
                       />
                       <span
                         style={{
@@ -458,7 +550,6 @@ function AddExpenseModal({ isOpen, onClose, onAdd }) {
           </div>
         )}
 
-        {/* SHARES / RATIO INPUTS */}
         {splitType === 'shares' && (
           <div className="custom-split-table">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 }}>
@@ -470,16 +561,18 @@ function AddExpenseModal({ isOpen, onClose, onAdd }) {
               </button>
             </div>
             {memberList
-              .filter((m) => participants.includes(m.name))
+              .filter((m) => participantIds.includes(getMemberId(m)))
               .map((m) => {
-                const currentShares = ratioShares[m.name] !== undefined ? ratioShares[m.name] : 1;
+                const mId = getMemberId(m);
+                const isSelf = currentUserId ? mId === currentUserId : m.name === currentUserName;
+                const currentShares = ratioShares[mId] !== undefined ? ratioShares[mId] : 1;
                 const convertedRupees = ratioTotal > 0 ? (currentShares * parsedAmount) / ratioTotal : 0;
                 const pctOfTotal = ratioTotal > 0 ? ((currentShares / ratioTotal) * 100).toFixed(1) : 0;
                 return (
-                  <div key={m.id || m._id || m.name} className="custom-split-row">
+                  <div key={mId} className="custom-split-row">
                     <Avatar name={m.name} size="xs" />
                     <span style={{ flex: 1, fontSize: 12, fontWeight: 500, color: 'var(--charcoal)' }}>
-                      {m.name === currentUserName ? 'You' : m.name}
+                      {isSelf ? 'You' : m.name}
                     </span>
                     <span className="split-preview-badge">
                       {formatCurrency(convertedRupees)} ({pctOfTotal}%)
@@ -488,7 +581,7 @@ function AddExpenseModal({ isOpen, onClose, onAdd }) {
                       <button
                         type="button"
                         className="split-stepper-btn"
-                        onClick={() => handleRatioStep(m.name, -1)}
+                        onClick={() => handleRatioStep(mId, -1)}
                         title="Decrease share"
                       >
                         −
@@ -498,12 +591,12 @@ function AddExpenseModal({ isOpen, onClose, onAdd }) {
                         min="1"
                         className="split-stepper-input"
                         value={currentShares}
-                        onChange={(e) => handleRatioChange(m.name, e.target.value)}
+                        onChange={(e) => handleRatioChange(mId, e.target.value)}
                       />
                       <button
                         type="button"
                         className="split-stepper-btn"
-                        onClick={() => handleRatioStep(m.name, 1)}
+                        onClick={() => handleRatioStep(mId, 1)}
                         title="Increase share"
                       >
                         +
@@ -531,22 +624,188 @@ function AddExpenseModal({ isOpen, onClose, onAdd }) {
         onClick={handleSubmit}
         disabled={submitting}
       >
-        {submitting ? 'Adding...' : 'Add expense'}
+        {submitting ? (expenseToEdit ? 'Saving...' : 'Adding...') : expenseToEdit ? 'Save changes' : 'Add expense'}
       </button>
+    </Modal>
+  );
+}
+
+// ─── RECURRING EXPENSES MODAL ───────────────────────────────
+function RecurringExpensesModal({ isOpen, onClose }) {
+  const { members, recurringExpenses, addRecurringExpense, toggleRecurringExpense, triggerRecurringExpense, deleteRecurringExpense } = useHousehold();
+  const { user } = useAuth();
+  const toast = useToast();
+
+  const currentUserId = (user?.id || user?._id || '').toString();
+  const memberList = members && members.length > 0 ? members : [];
+
+  const [title, setTitle] = useState('');
+  const [amount, setAmount] = useState('');
+  const [frequency, setFrequency] = useState('monthly');
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleAddRecurring(e) {
+    e.preventDefault();
+    const parsed = parseFloat(amount);
+    if (!title.trim() || !parsed || parsed <= 0) {
+      toast.error('Enter valid title and amount');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await addRecurringExpense({
+        title: title.trim(),
+        amount: parsed,
+        frequency,
+        payerId: currentUserId || undefined,
+        participantIds: memberList.map((m) => m.id || m._id),
+      });
+      setTitle('');
+      setAmount('');
+      toast.success('Recurring expense scheduled');
+    } catch (err) {
+      toast.error(err.message || 'Failed to schedule recurring expense');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleTrigger(id) {
+    try {
+      await triggerRecurringExpense(id);
+      toast.success('Recurring expense logged to ledger');
+    } catch (err) {
+      toast.error(err.message || 'Failed to log recurring expense');
+    }
+  }
+
+  async function handleToggle(id) {
+    try {
+      await toggleRecurringExpense(id);
+    } catch (err) {
+      toast.error(err.message || 'Failed to update schedule');
+    }
+  }
+
+  async function handleDelete(id) {
+    try {
+      await deleteRecurringExpense(id);
+      toast.success('Recurring expense deleted');
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete');
+    }
+  }
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} title="Recurring expenses">
+      <form onSubmit={handleAddRecurring} style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: 8 }}>
+          <input
+            className="input"
+            placeholder="e.g. Maid, Fiber Wi-Fi"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+          <input
+            className="input"
+            type="number"
+            step="0.01"
+            placeholder="₹ Amount"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
+        </div>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 6 }}>
+            {['weekly', 'monthly', 'yearly'].map((freq) => (
+              <button
+                key={freq}
+                type="button"
+                className={`chip ${frequency === freq ? 'chip--active' : 'chip--inactive'}`}
+                onClick={() => setFrequency(freq)}
+                style={{ fontSize: 11, textTransform: 'capitalize' }}
+              >
+                {freq}
+              </button>
+            ))}
+          </div>
+          <button type="submit" className="btn btn--primary btn--sm" disabled={submitting}>
+            <Plus size={13} /> {submitting ? 'Saving...' : 'Schedule'}
+          </button>
+        </div>
+      </form>
+
+      {recurringExpenses.length === 0 ? (
+        <p style={{ fontSize: 12.5, color: 'var(--sage-gray)', textAlign: 'center', padding: '18px 0' }}>
+          No recurring expenses scheduled yet.
+        </p>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {recurringExpenses.map((rec) => (
+            <div key={rec.id} className="settlement-history-item" style={{ opacity: rec.enabled ? 1 : 0.6 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--charcoal)' }}>{rec.title}</p>
+                <p style={{ fontSize: 11, color: 'var(--sage-gray)' }}>
+                  {formatCurrency(rec.amount)} · {rec.frequency} · Next:{' '}
+                  {rec.nextDueDate ? new Date(rec.nextDueDate).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }) : 'Soon'}
+                </p>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  style={{ fontSize: 11, padding: '4px 8px' }}
+                  onClick={() => handleTrigger(rec.id)}
+                  title="Log this recurring expense now"
+                >
+                  Log now
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  style={{ padding: 4 }}
+                  onClick={() => handleToggle(rec.id)}
+                  title={rec.enabled ? 'Pause' : 'Resume'}
+                >
+                  {rec.enabled ? <Pause size={13} /> : <Play size={13} />}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  style={{ padding: 4 }}
+                  onClick={() => handleDelete(rec.id)}
+                  title="Delete recurring expense"
+                >
+                  <Trash2 size={13} style={{ color: 'var(--danger)' }} />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </Modal>
   );
 }
 
 // ─── SETTLE CONFIRMATION MODAL ──────────────────────────────
 function SettleModal({ isOpen, onClose, debt, onConfirm }) {
-  if (!debt) return null;
-
-  const maxAmount = debt.amount;
-  const [payAmount, setPayAmount] = useState(String(maxAmount));
+  const maxAmount = debt?.amount || 0;
+  const [payAmount, setPayAmount] = useState(maxAmount ? String(maxAmount) : '');
   const [paymentMethod, setPaymentMethod] = useState('UPI');
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (isOpen && debt) {
+      setPayAmount(String(debt.amount));
+      setPaymentMethod('UPI');
+      setNote('');
+      setError('');
+    }
+  }, [isOpen, debt]);
+
+  if (!debt) return null;
 
   const parsedAmount = parseFloat(payAmount);
 
@@ -560,7 +819,7 @@ function SettleModal({ isOpen, onClose, debt, onConfirm }) {
       setError('Please enter a valid payment amount');
       return;
     }
-    if (parsedAmount > maxAmount) {
+    if (Math.round(parsedAmount * 100) > Math.round(maxAmount * 100)) {
       setError(`Amount cannot exceed outstanding debt of ₹${maxAmount}`);
       return;
     }
@@ -583,7 +842,7 @@ function SettleModal({ isOpen, onClose, debt, onConfirm }) {
   }
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={`Settle with ${debt.user?.name}`}>
+    <Modal isOpen={isOpen} onClose={onClose} title={`Settle with ${debt.user?.name || 'Roommate'}`}>
       <div style={{ textAlign: 'center', marginBottom: 16 }}>
         <Avatar name={debt.user?.name} size="lg" style={{ margin: '0 auto 8px' }} />
         <p style={{ fontSize: 13, color: 'var(--sage-gray)' }}>Outstanding debt</p>
@@ -599,7 +858,7 @@ function SettleModal({ isOpen, onClose, debt, onConfirm }) {
             type="button"
             className="btn btn--ghost btn--sm"
             onClick={handleQuickFull}
-            style={{ fontSize: 11, padding: '2px 8px', color: 'var(--primary)' }}
+            style={{ fontSize: 11, padding: '2px 8px', color: 'var(--forest)' }}
           >
             Settle full amount
           </button>
@@ -675,10 +934,16 @@ function SettleModal({ isOpen, onClose, debt, onConfirm }) {
 
 // ─── SMART SETTLEMENT PLAN MODAL ────────────────────────────
 function SmartSettlePlanModal({ isOpen, onClose, plan, onConfirmPlan }) {
-  if (!plan || !plan.transactions) return null;
-
   const [paymentMethod, setPaymentMethod] = useState('UPI');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setPaymentMethod('UPI');
+    }
+  }, [isOpen]);
+
+  if (!plan || !plan.transactions) return null;
 
   async function handleConfirm() {
     setSubmitting(true);
@@ -715,7 +980,7 @@ function SmartSettlePlanModal({ isOpen, onClose, plan, onConfirmPlan }) {
               <ArrowRight size={12} style={{ color: 'var(--sage-gray)' }} />
               <span style={{ fontWeight: 600, color: 'var(--charcoal)' }}>{tx.to?.name}</span>
             </div>
-            <span style={{ fontWeight: 700, color: 'var(--primary)' }}>{formatCurrency(tx.amount)}</span>
+            <span style={{ fontWeight: 700, color: 'var(--forest)' }}>{formatCurrency(tx.amount)}</span>
           </div>
         ))}
       </div>
@@ -772,7 +1037,6 @@ function BalanceModal({
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Your balances">
-      {/* Tabs */}
       <div className="balance-modal-tabs">
         <button
           className={`balance-modal-tab ${tab === 'balances' ? 'balance-modal-tab--active' : ''}`}
@@ -790,7 +1054,6 @@ function BalanceModal({
 
       {tab === 'balances' ? (
         <div>
-          {/* Net balance banner */}
           <div className="balance-net-banner">
             <div className="balance-net-banner__left">
               <span className="balance-net-banner__label">Net balance</span>
@@ -811,11 +1074,14 @@ function BalanceModal({
                   : 'balance-net-banner__amount--zero'
               }`}
             >
-              {netBalance > 0 ? `+${formatCurrency(netBalance)}` : formatCurrency(netBalance)}
+              {netBalance > 0
+                ? `+${formatCurrency(netBalance)}`
+                : netBalance < 0
+                ? `-${formatCurrency(netBalance)}`
+                : formatCurrency(0)}
             </span>
           </div>
 
-          {/* Individual breakdowns */}
           <div className="balance-section-title">You owe</div>
           {youOweList.length === 0 ? (
             <p style={{ fontSize: 12, color: 'var(--sage-gray)', padding: '6px 0' }}>
@@ -860,11 +1126,10 @@ function BalanceModal({
             ))
           )}
 
-          {/* Smart Settlement Section */}
           <div className="smart-settle-card">
             <div className="smart-settle-card__header">
               <span className="smart-settle-card__title">
-                <Sparkles size={14} style={{ color: 'var(--primary)' }} /> Smart Settlement
+                <Sparkles size={14} style={{ color: 'var(--forest)' }} /> Smart Settlement
               </span>
               <button
                 className={`toggle ${balances?.smartSettlementEnabled ? 'toggle--on' : 'toggle--off'}`}
@@ -902,7 +1167,7 @@ function BalanceModal({
                         <span style={{ color: 'var(--charcoal)' }}>
                           {tx.from?.name} → {tx.to?.name}
                         </span>
-                        <span style={{ fontWeight: 700, color: 'var(--primary)' }}>
+                        <span style={{ fontWeight: 700, color: 'var(--forest)' }}>
                           {formatCurrency(tx.amount)}
                         </span>
                       </div>
@@ -930,7 +1195,6 @@ function BalanceModal({
           </div>
         </div>
       ) : (
-        /* Settlement History Tab */
         <div>
           {settlements.length === 0 ? (
             <p style={{ fontSize: 12, color: 'var(--sage-gray)', textAlign: 'center', padding: '24px 0' }}>
@@ -944,7 +1208,8 @@ function BalanceModal({
                     {st.from?.name || 'Someone'} paid {st.to?.name || 'Someone'}
                   </p>
                   <p style={{ fontSize: 11, color: 'var(--sage-gray)', marginTop: 2 }}>
-                    {st.date || 'Recent'}{st.time ? ` · ${st.time}` : ''}
+                    {st.date || 'Recent'}
+                    {st.time ? ` · ${st.time}` : ''}
                     {st.note ? ` · "${st.note}"` : ''}
                   </p>
                 </div>
@@ -972,43 +1237,60 @@ function BalanceModal({
 }
 
 // ─── EXPENSE DETAIL MODAL ───────────────────────────────────
-function ExpenseDetailModal({ isOpen, onClose, expense, currentUserName, onDelete }) {
+function ExpenseDetailModal({
+  isOpen,
+  onClose,
+  expense,
+  currentUserId,
+  currentUserName,
+  canModify,
+  onEdit,
+  onDelete,
+}) {
   if (!expense) return null;
 
-  const isPayer = expense.payer === currentUserName;
+  const isPayer =
+    (currentUserId && expense.payerId?.toString() === currentUserId) ||
+    expense.payer === currentUserName;
   const shares = expense.shares || [];
 
-  // User's own share calculation
   let mySharePaise = 0;
   shares.forEach((s) => {
-    if (s.user === currentUserName) {
+    const isMe = (currentUserId && s.userId?.toString() === currentUserId) || s.user === currentUserName;
+    if (isMe) {
       mySharePaise = s.amountPaise;
     }
   });
 
   if (shares.length === 0 && expense.participants) {
     const pCount = expense.participants.length || 1;
-    if (expense.participants.includes(currentUserName)) {
+    const pIds = (expense.participantIds || []).map((id) => id.toString());
+    if ((currentUserId && pIds.includes(currentUserId)) || expense.participants.includes(currentUserName)) {
       mySharePaise = Math.round((expense.amount * 100) / pCount);
     }
   }
 
+  const totalPaise = expense.amountPaise || Math.round((expense.amount || 0) * 100);
   const myShare = mySharePaise / 100;
-  const othersShare = expense.amount - myShare;
+  const othersShare = Math.max(0, totalPaise - mySharePaise) / 100;
 
-  // Format date display
-  const dateStr = expense.date || (expense.createdAt ? new Date(expense.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Recent');
-  const timeStr = expense.time || (expense.createdAt ? new Date(expense.createdAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }) : '');
+  const dateStr =
+    expense.date ||
+    (expense.createdAt
+      ? new Date(expense.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+      : 'Recent');
+  const timeStr =
+    expense.time ||
+    (expense.createdAt
+      ? new Date(expense.createdAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })
+      : '');
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Expense Details" size="md">
       <div className="expense-detail">
-        {/* Hero Card */}
         <div className="expense-detail__hero">
           <h3 className="expense-detail__title">{expense.title}</h3>
-          {expense.description && (
-            <p className="expense-detail__desc">{expense.description}</p>
-          )}
+          {expense.description && <p className="expense-detail__desc">{expense.description}</p>}
           <div className="expense-detail__amount">{formatCurrency(expense.amount)}</div>
           <div className="expense-detail__badge">
             <CheckCircle2 size={13} />
@@ -1016,7 +1298,6 @@ function ExpenseDetailModal({ isOpen, onClose, expense, currentUserName, onDelet
           </div>
         </div>
 
-        {/* User Context Callout */}
         {isPayer ? (
           <div className="expense-detail__callout expense-detail__callout--owed">
             <strong>You paid for this expense.</strong> Flatmates owe you{' '}
@@ -1033,7 +1314,6 @@ function ExpenseDetailModal({ isOpen, onClose, expense, currentUserName, onDelet
           </div>
         )}
 
-        {/* Details Grid */}
         <div className="expense-detail__grid">
           <div className="expense-detail__info-card">
             <div className="expense-detail__info-label">Paid By</div>
@@ -1048,7 +1328,8 @@ function ExpenseDetailModal({ isOpen, onClose, expense, currentUserName, onDelet
             <div className="expense-detail__info-val">
               <Clock size={15} style={{ color: 'var(--sage-gray)' }} />
               <span style={{ fontSize: 12.5 }}>
-                {dateStr}{timeStr ? ` · ${timeStr}` : ''}
+                {dateStr}
+                {timeStr ? ` · ${timeStr}` : ''}
               </span>
             </div>
           </div>
@@ -1080,87 +1361,107 @@ function ExpenseDetailModal({ isOpen, onClose, expense, currentUserName, onDelet
           </div>
         </div>
 
-        {/* Participant Shares Breakdown */}
         <div>
           <div className="expense-detail__section-title">
-            Participant Shares ({shares.length > 0 ? shares.length : (expense.participants?.length || 0)})
+            Participant Shares ({shares.length > 0 ? shares.length : expense.participants?.length || 0})
           </div>
           <div className="expense-detail__shares-list">
-            {shares.length > 0 ? (
-              shares.map((s, idx) => {
-                const isSharePayer = s.user === expense.payer;
-                const isYou = s.user === currentUserName;
-                const pct = expense.amount > 0 ? ((s.amount / expense.amount) * 100).toFixed(1) : 0;
-                return (
-                  <div key={idx} className="expense-detail__share-row">
-                    <div className="expense-detail__share-left">
-                      <Avatar name={s.user} size="sm" />
-                      <div className="expense-detail__share-name-wrap">
-                        <span className="expense-detail__share-name">
-                          {isYou ? 'You' : s.user} {isSharePayer && <span style={{ fontSize: 10.5, color: 'var(--forest)', fontWeight: 600 }}>(Payer)</span>}
-                        </span>
-                        <span className="expense-detail__share-role">
-                          {isSharePayer
-                            ? `Paid ${formatCurrency(expense.amount)} · Net gets ${formatCurrency(expense.amount - s.amount)}`
-                            : `Owes ${isPayer ? 'you' : expense.payer} ${formatCurrency(s.amount)}`}
-                        </span>
+            {shares.length > 0
+              ? shares.map((s, idx) => {
+                  const isSharePayer =
+                    (expense.payerId && s.userId?.toString() === expense.payerId.toString()) ||
+                    s.user === expense.payer;
+                  const isYou =
+                    (currentUserId && s.userId?.toString() === currentUserId) || s.user === currentUserName;
+                  const pct = expense.amount > 0 ? ((s.amount / expense.amount) * 100).toFixed(1) : 0;
+                  return (
+                    <div key={idx} className="expense-detail__share-row">
+                      <div className="expense-detail__share-left">
+                        <Avatar name={s.user} size="sm" />
+                        <div className="expense-detail__share-name-wrap">
+                          <span className="expense-detail__share-name">
+                            {isYou ? 'You' : s.user}{' '}
+                            {isSharePayer && (
+                              <span style={{ fontSize: 10.5, color: 'var(--forest)', fontWeight: 600 }}>(Payer)</span>
+                            )}
+                          </span>
+                          <span className="expense-detail__share-role">
+                            {isSharePayer
+                              ? `Paid ${formatCurrency(expense.amount)} · Net gets ${formatCurrency(expense.amount - s.amount)}`
+                              : `Owes ${isPayer ? 'you' : expense.payer} ${formatCurrency(s.amount)}`}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="expense-detail__share-right">
+                        <div className="expense-detail__share-amount">{formatCurrency(s.amount)}</div>
+                        <span style={{ fontSize: 10.5, color: 'var(--sage-gray)' }}>{pct}%</span>
                       </div>
                     </div>
-                    <div className="expense-detail__share-right">
-                      <div className="expense-detail__share-amount">{formatCurrency(s.amount)}</div>
-                      <span style={{ fontSize: 10.5, color: 'var(--sage-gray)' }}>{pct}%</span>
-                    </div>
-                  </div>
-                );
-              })
-            ) : (
-              (expense.participants || []).map((p, idx) => {
-                const pName = typeof p === 'object' ? p.name : p;
-                const isSharePayer = pName === expense.payer;
-                const pCount = expense.participants.length || 1;
-                const calculatedShare = expense.amount / pCount;
-                return (
-                  <div key={idx} className="expense-detail__share-row">
-                    <div className="expense-detail__share-left">
-                      <Avatar name={pName} size="sm" />
-                      <div className="expense-detail__share-name-wrap">
-                        <span className="expense-detail__share-name">
-                          {pName === currentUserName ? 'You' : pName} {isSharePayer && <span style={{ fontSize: 10.5, color: 'var(--forest)', fontWeight: 600 }}>(Payer)</span>}
-                        </span>
-                        <span className="expense-detail__share-role">
-                          {isSharePayer ? 'Payer' : `Owes ${expense.payer}`}
-                        </span>
+                  );
+                })
+              : (expense.participants || []).map((p, idx) => {
+                  const pName = typeof p === 'object' ? p.name : p;
+                  const isSharePayer = pName === expense.payer;
+                  const pCount = expense.participants.length || 1;
+                  const calculatedShare = expense.amount / pCount;
+                  return (
+                    <div key={idx} className="expense-detail__share-row">
+                      <div className="expense-detail__share-left">
+                        <Avatar name={pName} size="sm" />
+                        <div className="expense-detail__share-name-wrap">
+                          <span className="expense-detail__share-name">
+                            {pName === currentUserName ? 'You' : pName}{' '}
+                            {isSharePayer && (
+                              <span style={{ fontSize: 10.5, color: 'var(--forest)', fontWeight: 600 }}>(Payer)</span>
+                            )}
+                          </span>
+                          <span className="expense-detail__share-role">
+                            {isSharePayer ? 'Payer' : `Owes ${expense.payer}`}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="expense-detail__share-right">
+                        <div className="expense-detail__share-amount">{formatCurrency(calculatedShare)}</div>
                       </div>
                     </div>
-                    <div className="expense-detail__share-right">
-                      <div className="expense-detail__share-amount">{formatCurrency(calculatedShare)}</div>
-                    </div>
-                  </div>
-                );
-              })
-            )}
+                  );
+                })}
           </div>
         </div>
 
-        {/* Modal Actions */}
         <div className="expense-detail__actions">
-          <button
-            type="button"
-            className="btn btn--danger btn--sm"
-            onClick={() => {
-              onClose();
-              onDelete(expense.id);
-            }}
-          >
-            <Trash2 size={14} />
-            <span>Delete Expense</span>
-          </button>
+          {canModify ? (
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                onClick={() => {
+                  onClose();
+                  onEdit(expense);
+                }}
+              >
+                <Edit3 size={14} />
+                <span>Edit</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn--danger btn--sm"
+                onClick={() => {
+                  onClose();
+                  onDelete(expense.id);
+                }}
+              >
+                <Trash2 size={14} />
+                <span>Delete</span>
+              </button>
+            </div>
+          ) : (
+            <span style={{ fontSize: 11, color: 'var(--sage-gray)' }}>
+              Only payer, creator, or admin can edit
+            </span>
+          )}
 
-          <button
-            type="button"
-            className="btn btn--secondary btn--sm"
-            onClick={onClose}
-          >
+          <button type="button" className="btn btn--secondary btn--sm" onClick={onClose}>
             Close
           </button>
         </div>
@@ -1171,13 +1472,18 @@ function ExpenseDetailModal({ isOpen, onClose, expense, currentUserName, onDelet
 
 // ─── MAIN EXPENSES PAGE ─────────────────────────────────────
 export default function Expenses() {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const {
     expenses,
+    recurringExpenses,
     settlements,
     balances,
     settlementPlan,
+    hasHousehold,
+    loading,
     addExpense,
+    updateExpense,
     deleteExpense,
     recordSettlement,
     deleteSettlement,
@@ -1188,6 +1494,8 @@ export default function Expenses() {
 
   const [search, setSearch] = useState('');
   const [showAdd, setShowAdd] = useState(false);
+  const [editingExpense, setEditingExpense] = useState(null);
+  const [showRecurringModal, setShowRecurringModal] = useState(false);
   const [showBalanceModal, setShowBalanceModal] = useState(false);
   const [activeSettleDebt, setActiveSettleDebt] = useState(null);
   const [showPlanModal, setShowPlanModal] = useState(false);
@@ -1196,25 +1504,42 @@ export default function Expenses() {
   const [viewingExpense, setViewingExpense] = useState(null);
 
   const currentUserName = user?.name || 'You';
+  const currentUserId = (user?.id || user?._id || '').toString();
+  const isAdmin = user?.role === 'Admin';
 
-  // Server-verified totals
+  const canModifyExpense = (expense) => {
+    if (isAdmin) return true;
+    if (currentUserId && expense.createdById?.toString() === currentUserId) return true;
+    if (currentUserId && expense.payerId?.toString() === currentUserId) return true;
+    return false;
+  };
+
   const totalOwed = balances?.youOwe ?? 0;
   const totalOwedToYou = balances?.owedToYou ?? 0;
 
-  // Filter expenses
   const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
     return (expenses || []).filter((e) => {
-      if (search && !e.title.toLowerCase().includes(search.toLowerCase())) return false;
-      return true;
+      if (!q) return true;
+      return (
+        e.title?.toLowerCase().includes(q) ||
+        e.description?.toLowerCase().includes(q) ||
+        e.payer?.toLowerCase().includes(q)
+      );
     });
   }, [expenses, search]);
 
-  async function handleAddExpense(expenseData) {
+  async function handleSaveExpense(expenseData) {
     try {
-      await addExpense(expenseData);
-      toast.success('Expense added to ledger');
+      if (expenseData.id) {
+        await updateExpense(expenseData);
+        toast.success('Expense updated');
+      } else {
+        await addExpense(expenseData);
+        toast.success('Expense added to ledger');
+      }
     } catch (err) {
-      toast.error(err.message || 'Failed to add expense');
+      toast.error(err.message || 'Failed to save expense');
       throw err;
     }
   }
@@ -1254,9 +1579,7 @@ export default function Expenses() {
   async function handleToggleSmart() {
     try {
       const res = await toggleSmartSettlement(!balances?.smartSettlementEnabled);
-      toast.success(
-        `Smart Settlement ${res.smartSettlementEnabled ? 'enabled' : 'disabled'}`
-      );
+      toast.success(`Smart Settlement ${res.smartSettlementEnabled ? 'enabled' : 'disabled'}`);
     } catch (err) {
       toast.error(err.message || 'Failed to toggle Smart Settlement');
     }
@@ -1272,21 +1595,43 @@ export default function Expenses() {
     }
   }
 
+  if (!loading && !hasHousehold) {
+    return (
+      <div className="page">
+        <EmptyState
+          icon="🏠"
+          title="Join or create a household first"
+          description="Expenses and settlements are scoped to your shared household."
+          action="Go to Home"
+          onAction={() => navigate('/')}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="page">
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
-        {/* Page Header */}
         <div className="page-header">
           <div>
             <h1 className="page-header__title">Expenses</h1>
             <p className="page-header__sub">Household money ledger</p>
           </div>
-          <button className="btn btn--primary" onClick={() => setShowAdd(true)}>
-            <Plus size={14} /> Add
-          </button>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button
+              className="btn btn--secondary"
+              onClick={() => setShowRecurringModal(true)}
+              title="Manage recurring expenses"
+            >
+              <Repeat size={14} />
+              <span>Recurring{recurringExpenses.length > 0 ? ` (${recurringExpenses.length})` : ''}</span>
+            </button>
+            <button className="btn btn--primary" onClick={() => setShowAdd(true)}>
+              <Plus size={14} /> Add
+            </button>
+          </div>
         </div>
 
-        {/* Clickable Top Balance Cards */}
         <div className="expenses-summary" title="Click to view full balance details & settle debts">
           <div className="expenses-summary__card" onClick={() => setShowBalanceModal(true)}>
             <div className="expenses-summary__click-hint">
@@ -1311,7 +1656,6 @@ export default function Expenses() {
           </div>
         </div>
 
-        {/* Search & Category Filter */}
         <div style={{ display: 'flex', gap: 8, marginBottom: 10, alignItems: 'center' }}>
           <div style={{ position: 'relative', flex: 1 }}>
             <Search
@@ -1327,14 +1671,13 @@ export default function Expenses() {
             <input
               className="input"
               style={{ paddingLeft: 34 }}
-              placeholder="Search expenses..."
+              placeholder="Search expenses or payer..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
         </div>
 
-        {/* Expense History List (No settle button on expense cards!) */}
         <AnimatePresence mode="popLayout">
           {filtered.length === 0 ? (
             <EmptyState
@@ -1346,27 +1689,32 @@ export default function Expenses() {
             />
           ) : (
             filtered.map((expense) => {
-              const isPayer = expense.payer === currentUserName;
+              const isPayer =
+                (currentUserId && expense.payerId?.toString() === currentUserId) ||
+                expense.payer === currentUserName;
               const shares = expense.shares || [];
 
-              // Calculate user's involvement from individual shares
               let mySharePaise = 0;
               shares.forEach((s) => {
-                if (s.user === currentUserName) {
+                const isMe =
+                  (currentUserId && s.userId?.toString() === currentUserId) || s.user === currentUserName;
+                if (isMe) {
                   mySharePaise = s.amountPaise;
                 }
               });
 
-              // Fallback for legacy expenses without shares array
               if (shares.length === 0 && expense.participants) {
                 const pCount = expense.participants.length || 1;
-                if (expense.participants.includes(currentUserName)) {
+                const pIds = (expense.participantIds || []).map((id) => id.toString());
+                if ((currentUserId && pIds.includes(currentUserId)) || expense.participants.includes(currentUserName)) {
                   mySharePaise = Math.round((expense.amount * 100) / pCount);
                 }
               }
 
+              const totalPaise = expense.amountPaise || Math.round((expense.amount || 0) * 100);
               const myShare = mySharePaise / 100;
-              const othersShare = expense.amount - myShare;
+              const othersShare = Math.max(0, totalPaise - mySharePaise) / 100;
+              const modifiable = canModifyExpense(expense);
 
               return (
                 <motion.div
@@ -1419,36 +1767,53 @@ export default function Expenses() {
                     </div>
                   </div>
 
-                  {/* Individual participant shares drawer */}
                   <div className="expense-card__shares-drawer">
                     <div className="expense-card__shares-list">
                       <span style={{ fontSize: 11, color: 'var(--sage-gray)' }}>Participants:</span>
-                      {shares.length > 0 ? (
-                        shares.map((s, idx) => (
-                          <span key={idx} className="expense-card__share-tag">
-                            {s.user === currentUserName ? 'You' : s.user} · {formatCurrency(s.amount)}
-                          </span>
-                        ))
-                      ) : (
-                        (expense.participants || []).map((p, idx) => (
-                          <span key={idx} className="expense-card__share-tag">
-                            {p === currentUserName ? 'You' : p}
-                          </span>
-                        ))
-                      )}
+                      {shares.length > 0
+                        ? shares.map((s, idx) => {
+                            const isMe =
+                              (currentUserId && s.userId?.toString() === currentUserId) ||
+                              s.user === currentUserName;
+                            return (
+                              <span key={idx} className="expense-card__share-tag">
+                                {isMe ? 'You' : s.user} · {formatCurrency(s.amount)}
+                              </span>
+                            );
+                          })
+                        : (expense.participants || []).map((p, idx) => (
+                            <span key={idx} className="expense-card__share-tag">
+                              {p === currentUserName ? 'You' : p}
+                            </span>
+                          ))}
                     </div>
 
-                    <button
-                      className="btn btn--ghost btn--sm"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setConfirmDeleteExpense(expense.id);
-                      }}
-                      title="Delete expense"
-                      style={{ padding: 4, marginLeft: 'auto' }}
-                    >
-                      <Trash2 size={13} style={{ color: 'var(--sage-gray)' }} />
-                    </button>
+                    {modifiable && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
+                        <button
+                          className="btn btn--ghost btn--sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingExpense(expense);
+                          }}
+                          title="Edit expense"
+                          style={{ padding: 4 }}
+                        >
+                          <Edit3 size={13} style={{ color: 'var(--sage-gray)' }} />
+                        </button>
+                        <button
+                          className="btn btn--ghost btn--sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setConfirmDeleteExpense(expense.id);
+                          }}
+                          title="Delete expense"
+                          style={{ padding: 4 }}
+                        >
+                          <Trash2 size={13} style={{ color: 'var(--sage-gray)' }} />
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </motion.div>
               );
@@ -1457,38 +1822,44 @@ export default function Expenses() {
         </AnimatePresence>
       </motion.div>
 
-      {/* Expense Detail Modal */}
       <ExpenseDetailModal
         isOpen={!!viewingExpense}
         onClose={() => setViewingExpense(null)}
         expense={viewingExpense}
+        currentUserId={currentUserId}
         currentUserName={currentUserName}
+        canModify={viewingExpense ? canModifyExpense(viewingExpense) : false}
+        onEdit={(exp) => setEditingExpense(exp)}
         onDelete={(id) => setConfirmDeleteExpense(id)}
       />
 
-      {/* Add Expense Modal */}
-      <AddExpenseModal
-        isOpen={showAdd}
-        onClose={() => setShowAdd(false)}
-        onAdd={handleAddExpense}
+      <ExpenseFormModal
+        isOpen={showAdd || !!editingExpense}
+        onClose={() => {
+          setShowAdd(false);
+          setEditingExpense(null);
+        }}
+        onSave={handleSaveExpense}
+        expenseToEdit={editingExpense}
       />
 
-      {/* Balance & Settlement Modal */}
+      <RecurringExpensesModal
+        isOpen={showRecurringModal}
+        onClose={() => setShowRecurringModal(false)}
+      />
+
       <BalanceModal
         isOpen={showBalanceModal}
         onClose={() => setShowBalanceModal(false)}
         balances={balances}
         settlements={settlements}
         settlementPlan={settlementPlan}
-        onSettleClick={(debt) => {
-          setActiveSettleDebt(debt);
-        }}
+        onSettleClick={(debt) => setActiveSettleDebt(debt)}
         onToggleSmart={handleToggleSmart}
         onOpenPlanModal={() => setShowPlanModal(true)}
         onDeleteSettlement={(stId) => setConfirmDeleteSettlement(stId)}
       />
 
-      {/* Settle Debt Modal */}
       <SettleModal
         isOpen={!!activeSettleDebt}
         onClose={() => setActiveSettleDebt(null)}
@@ -1496,7 +1867,6 @@ export default function Expenses() {
         onConfirm={handleRecordSettlement}
       />
 
-      {/* Smart Settle Plan Modal */}
       <SmartSettlePlanModal
         isOpen={showPlanModal}
         onClose={() => setShowPlanModal(false)}
@@ -1504,7 +1874,6 @@ export default function Expenses() {
         onConfirmPlan={handleConfirmSmartPlan}
       />
 
-      {/* Delete Expense Dialog */}
       <ConfirmDialog
         isOpen={!!confirmDeleteExpense}
         onClose={() => setConfirmDeleteExpense(null)}
@@ -1515,7 +1884,6 @@ export default function Expenses() {
         variant="danger"
       />
 
-      {/* Delete Settlement Dialog */}
       <ConfirmDialog
         isOpen={!!confirmDeleteSettlement}
         onClose={() => setConfirmDeleteSettlement(null)}

@@ -3,8 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import QRCode from 'qrcode';
 import { 
-  Home, KeyRound, ArrowRight, ArrowLeft, Plus, Check, Copy, 
-  Sparkles, Shield, QrCode, Share2, LogOut 
+  Home, KeyRound, ArrowRight, ArrowLeft, Check, Copy, 
+  Sparkles, Share2, LogOut 
 } from 'lucide-react';
 import { useHousehold } from '../context/HouseholdContext';
 import { useAuth } from '../context/AuthContext';
@@ -27,7 +27,7 @@ export default function Onboarding() {
   const [flatName, setFlatName] = useState('');
   const [locationName, setLocationName] = useState('');
   const [address, setAddress] = useState('');
-  const [inviteCodeInput, setInviteCodeInput] = useState(codeParam.toUpperCase());
+  const [inviteCodeInput, setInviteCodeInput] = useState(codeParam);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
 
@@ -103,7 +103,7 @@ export default function Onboarding() {
     e.preventDefault();
     setFormError('');
 
-    const cleanCode = inviteCodeInput.trim().toUpperCase();
+    const cleanCode = inviteCodeInput.trim();
     if (!cleanCode) {
       setFormError('Please enter your invite code');
       return;
@@ -356,7 +356,7 @@ export default function Onboarding() {
                     className="input onboarding-code-input"
                     placeholder="e.g. GH-4821"
                     value={inviteCodeInput}
-                    onChange={e => setInviteCodeInput(e.target.value.toUpperCase())}
+                    onChange={e => setInviteCodeInput(e.target.value)}
                     autoFocus
                     required
                   />

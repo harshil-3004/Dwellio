@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Eye, EyeOff, CheckCircle2, User, Mail, Lock, Sparkles } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import './Auth.css';
 
@@ -212,7 +212,10 @@ export default function Signup() {
         </form>
 
         <p className="auth-footer">
-          Already have an account? <Link to="/login" className="auth-link">Sign in</Link>
+          Already have an account?{' '}
+          <Link to={codeParam ? `/login?code=${encodeURIComponent(codeParam)}` : '/login'} className="auth-link">
+            Sign in
+          </Link>
         </p>
       </motion.div>
     </div>

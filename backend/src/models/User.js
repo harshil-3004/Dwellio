@@ -49,6 +49,28 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: Date.now,
     },
+    theme: {
+      type: String,
+      enum: ['light', 'dark'],
+      default: 'light',
+    },
+    notificationPreferences: {
+      expense: { type: Boolean, default: true },
+      bill: { type: Boolean, default: true },
+      chore: { type: Boolean, default: true },
+      announcement: { type: Boolean, default: true },
+      shopping: { type: Boolean, default: true },
+    },
+    resetPasswordToken: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    resetPasswordExpires: {
+      type: Date,
+      default: null,
+      select: false,
+    },
   },
   {
     timestamps: true,
@@ -59,6 +81,8 @@ const userSchema = new mongoose.Schema(
         delete ret._id;
         delete ret.__v;
         delete ret.password;
+        delete ret.resetPasswordToken;
+        delete ret.resetPasswordExpires;
         // Format joined as 'Mon YYYY' for frontend compatibility
         if (ret.joined) {
           const d = new Date(ret.joined);
