@@ -2,8 +2,11 @@ import Expense from '../models/Expense.js';
 import User from '../models/User.js';
 import Household from '../models/Household.js';
 import AppError from '../utils/AppError.js';
+import { validateImageDataUrl } from '../utils/imageDataUrl.js';
 import { createActivity } from './activity.service.js';
 import { fanOutNotification } from './notification.service.js';
+
+const EXPENSE_CATEGORIES = ['Food', 'Groceries', 'Utilities', 'Rent', 'Household', 'Transport', 'Entertainment', 'Other'];
 import {
   calculateEqualSplitPaise,
   calculatePercentageSplitPaise,
@@ -181,6 +184,7 @@ export async function getExpenseById(expenseId, householdId) {
 export async function addExpense({
   title,
   description = '',
+  category = 'Other',
   amount,
   amountPaise: providedPaise,
   payerId,
@@ -188,6 +192,7 @@ export async function addExpense({
   splitType = 'equal',
   participantIds = [],
   shares: providedShares = null,
+  receipt = null,
   clientRequestId = null,
   householdId,
   emitSocket,
@@ -236,10 +241,16 @@ export async function addExpense({
   });
 
   const distinctParticipants = Array.from(new Set(finalShares.map((s) => s.user.toString())));
+  const cleanCategory = EXPENSE_CATEGORIES.includes(category) ? category : 'Other';
+  const cleanReceipt = validateImageDataUrl(receipt, {
+    maxBytes: 1_500_000,
+    fieldLabel: 'Receipt image',
+  }) || null;
 
   const expense = await Expense.create({
     title: title.trim(),
     description: description ? description.trim() : '',
+    category: cleanCategory,
     amountPaise,
     amount: amountPaise / 100,
     payer: payerIdStr,
@@ -247,6 +258,7 @@ export async function addExpense({
     splitType,
     shares: finalShares,
     participants: distinctParticipants,
+    receipt: cleanReceipt,
     clientRequestId,
     status: 'active',
     household: householdId,
@@ -328,6 +340,22 @@ export async function updateExpense(expenseId, householdId, updates, userId, emi
 
   if (typeof updates.description === 'string' && updates.description.trim() !== existing.description) {
     existing.description = updates.description.trim();
+  }
+
+  if (updates.category && EXPENSE_CATEGORIES.includes(updates.category) && updates.category !== existing.category) {
+    changes.push(`category to ${updates.category}`);
+    existing.category = updates.category;
+  }
+
+  if (updates.receipt !== undefined) {
+    const cleanReceipt = validateImageDataUrl(updates.receipt, {
+      maxBytes: 1_500_000,
+      fieldLabel: 'Receipt image',
+    });
+    if (cleanReceipt !== undefined && cleanReceipt !== existing.receipt) {
+      changes.push(cleanReceipt ? 'receipt attached' : 'receipt removed');
+      existing.receipt = cleanReceipt;
+    }
   }
 
   let nextPayerIdStr = (existing.payer?._id || existing.payer).toString();
@@ -486,20 +514,36 @@ export async function deleteExpense(expenseId, userId, householdId, emitSocket) 
  * Legacy support: mark expense settled (retained for backward compatibility).
  */
 export async function settleExpense(expenseId, userId, householdId, emitSocket) {
-  const expense = await Expense.findOneAndUpdate(
-    { _id: expenseId, household: householdId, status: { $ne: 'deleted' } },
-    { settled: true },
-    { new: true }
-  ).populate(EXPENSE_POPULATE);
+  const existing = await Expense.findOne({
+    _id: expenseId,
+    household: householdId,
+    status: { $ne: 'deleted' },
+  });
+  if (!existing) throw new AppError('Expense not found.', 404);
 
-  if (!expense) throw new AppError('Expense not found.', 404);
+  const actor = await User.findById(userId);
+  if (!actor) throw new AppError('User not found.', 404);
+  assertExpensePermission(existing, actor);
+
+  if (!existing.settled) {
+    existing.settled = true;
+    await existing.save();
+    await createActivity({
+      text: `${actor.name} marked expense "${existing.title}" as settled`,
+      actorId: userId,
+      type: 'settlement',
+      householdId,
+    });
+  }
+
+  const populated = await Expense.findById(existing._id).populate(EXPENSE_POPULATE);
 
   if (emitSocket) {
     emitSocket(householdId.toString(), 'expense:settled', { id: expenseId }, { room: true });
     emitSocket(householdId.toString(), 'balance:updated', { householdId }, { room: true });
   }
 
-  return formatExpenseForFrontend(expense);
+  return formatExpenseForFrontend(populated);
 }
 
 /**

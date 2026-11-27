@@ -9,8 +9,10 @@ import { ui } from './utils/styles';
 import Home from './pages/Home';
 import Expenses from './pages/Expenses';
 import Bills from './pages/Bills';
+import Meals from './pages/Meals';
 import Chores from './pages/Chores';
 import Shopping from './pages/Shopping';
+import Calendar from './pages/Calendar';
 import People from './pages/People';
 import Profile from './pages/Profile';
 import Login from './pages/Login';
@@ -106,8 +108,10 @@ export default function App() {
         <Route path="/" element={<ProtectedRoute><PageTransition><Home /></PageTransition></ProtectedRoute>} />
         <Route path="/expenses" element={<ProtectedRoute><PageTransition><Expenses /></PageTransition></ProtectedRoute>} />
         <Route path="/bills" element={<ProtectedRoute><PageTransition><Bills /></PageTransition></ProtectedRoute>} />
+        <Route path="/meals" element={<ProtectedRoute><PageTransition><Meals /></PageTransition></ProtectedRoute>} />
         <Route path="/chores" element={<ProtectedRoute><PageTransition><Chores /></PageTransition></ProtectedRoute>} />
         <Route path="/shopping" element={<ProtectedRoute><PageTransition><Shopping /></PageTransition></ProtectedRoute>} />
+        <Route path="/calendar" element={<ProtectedRoute><PageTransition><Calendar /></PageTransition></ProtectedRoute>} />
         <Route path="/people" element={<ProtectedRoute><PageTransition><People /></PageTransition></ProtectedRoute>} />
         <Route path="/profile" element={<ProtectedRoute><PageTransition><Profile /></PageTransition></ProtectedRoute>} />
 

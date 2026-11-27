@@ -13,6 +13,11 @@ const expenseSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    category: {
+      type: String,
+      enum: ['Food', 'Groceries', 'Utilities', 'Rent', 'Household', 'Transport', 'Entertainment', 'Other'],
+      default: 'Other',
+    },
     amountPaise: {
       type: Number,
       required: [true, 'Amount in paise is required'],

@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useCallback, useEffect, useRef } f
 import { useAuth } from './AuthContext';
 import { useNotification } from './NotificationContext';
 import api from '../utils/api';
+import { getLocalDateStr, readJsonStorage, writeJsonStorage } from '../utils/helpers';
 
 const HouseholdContext = createContext(null);
 
@@ -28,9 +29,19 @@ const DEFAULT_SETTLEMENT_PLAN = {
   originalDebts: [],
 };
 
+function cacheKeyForUser(userId) {
+  return `dwellio_offline_snapshot_${userId || 'anon'}`;
+}
+
+function queueKeyForUser(userId) {
+  return `dwellio_offline_queue_${userId || 'anon'}`;
+}
+
 export function HouseholdProvider({ children }) {
   const { user, isAuthenticated, refreshUser } = useAuth();
   const { socket, syncHouseholdSocket, refetchNotifications } = useNotification();
+
+  const currentUserId = user?.id || user?._id || null;
 
   const [household, setHousehold] = useState(null);
   const [houseRules, setHouseRules] = useState([]);
@@ -43,6 +54,8 @@ export function HouseholdProvider({ children }) {
   const [chores, setChores] = useState([]);
   const [bills, setBills] = useState([]);
   const [shopping, setShopping] = useState([]);
+  const [meals, setMeals] = useState([]);
+  const [mealSummary, setMealSummary] = useState(null);
   const [activity, setActivity] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -95,6 +108,22 @@ export function HouseholdProvider({ children }) {
     }
   }, []);
 
+  const fetchMeals = useCallback(async (from, to) => {
+    try {
+      const start = from || getLocalDateStr(0);
+      const end = to || getLocalDateStr(14);
+      const [mealList, summary] = await Promise.all([
+        api.get(`/meals?from=${encodeURIComponent(start)}&to=${encodeURIComponent(end)}`).catch(() => null),
+        api.get('/meals/summary').catch(() => null),
+      ]);
+      if (Array.isArray(mealList)) setMeals(mealList);
+      if (summary) setMealSummary(summary);
+      return mealList;
+    } catch {
+      return null;
+    }
+  }, []);
+
   // Coalesce burst balance/activity refreshes caused by REST response + Socket.IO events
   const scheduleLedgerRefresh = useCallback(() => {
     if (ledgerRefreshTimerRef.current) {
@@ -133,13 +162,15 @@ export function HouseholdProvider({ children }) {
     setChores([]);
     setBills([]);
     setShopping([]);
+    setMeals([]);
+    setMealSummary(null);
     setActivity([]);
     setAnnouncements([]);
     setHasHousehold(false);
   }, []);
 
   const applyHouseholdPayload = useCallback((hData) => {
-    setHousehold({
+    const cleanHousehold = {
       id: hData.id || hData._id,
       name: hData.name,
       shortName: hData.shortName,
@@ -151,11 +182,24 @@ export function HouseholdProvider({ children }) {
       inviteCode: hData.inviteCode || null,
       inviteExpiresAt: hData.inviteExpiresAt || null,
       smartSettlementEnabled: !!hData.smartSettlementEnabled,
-    });
+    };
+    setHousehold(cleanHousehold);
     setHouseRules(hData.houseRules || []);
     setMembers(hData.members || []);
     setHasHousehold(true);
+    return cleanHousehold;
   }, []);
+
+  const enqueueOfflineAction = useCallback(
+    (action) => {
+      const qKey = queueKeyForUser(currentUserId);
+      const current = readJsonStorage(qKey, []);
+      const next = [...current, { ...action, queuedAt: Date.now() }];
+      writeJsonStorage(qKey, next);
+      window.dispatchEvent(new CustomEvent('dwellio:queue-updated', { detail: { count: next.length } }));
+    },
+    [currentUserId]
+  );
 
   const fetchAll = useCallback(async () => {
     if (!isAuthenticated) {
@@ -167,10 +211,30 @@ export function HouseholdProvider({ children }) {
 
     setLoading(true);
     setError(null);
+
+    const snapshot = readJsonStorage(cacheKeyForUser(currentUserId), null);
+    if (typeof navigator !== 'undefined' && !navigator.onLine && snapshot?.household) {
+      applyHouseholdPayload({ ...snapshot.household, houseRules: snapshot.houseRules, members: snapshot.members });
+      setExpenses(snapshot.expenses || []);
+      setRecurringExpenses(snapshot.recurringExpenses || []);
+      setSettlements(snapshot.settlements || []);
+      setBalances(snapshot.balances || DEFAULT_BALANCES);
+      setSettlementPlan(snapshot.settlementPlan || DEFAULT_SETTLEMENT_PLAN);
+      setChores(snapshot.chores || []);
+      setBills(snapshot.bills || []);
+      setShopping(snapshot.shopping || []);
+      setMeals(snapshot.meals || []);
+      setMealSummary(snapshot.mealSummary || null);
+      setActivity(snapshot.activity || []);
+      setAnnouncements(snapshot.announcements || []);
+      setLoading(false);
+      return;
+    }
+
     try {
       const hData = await api.get('/households/current');
       if (hData) {
-        applyHouseholdPayload(hData);
+        const cleanHousehold = applyHouseholdPayload(hData);
 
         const [
           expData,
@@ -181,6 +245,8 @@ export function HouseholdProvider({ children }) {
           choreData,
           billData,
           shopData,
+          mealData,
+          mealSumData,
           actData,
           annData,
         ] = await Promise.all([
@@ -192,6 +258,8 @@ export function HouseholdProvider({ children }) {
           api.get('/chores').catch(() => []),
           api.get('/bills').catch(() => []),
           api.get('/shopping').catch(() => []),
+          api.get(`/meals?from=${encodeURIComponent(getLocalDateStr(0))}&to=${encodeURIComponent(getLocalDateStr(14))}`).catch(() => []),
+          api.get('/meals/summary').catch(() => null),
           api.get('/activity').catch(() => []),
           api.get('/announcements').catch(() => []),
         ]);
@@ -204,26 +272,98 @@ export function HouseholdProvider({ children }) {
         setChores(choreData || []);
         setBills(billData || []);
         setShopping(shopData || []);
+        setMeals(mealData || []);
+        if (mealSumData) setMealSummary(mealSumData);
         setActivity(actData || []);
         setAnnouncements(annData || []);
+
+        writeJsonStorage(cacheKeyForUser(currentUserId), {
+          cachedAt: Date.now(),
+          household: cleanHousehold,
+          houseRules: hData.houseRules || [],
+          members: hData.members || [],
+          expenses: expData || [],
+          recurringExpenses: recData || [],
+          settlements: stData || [],
+          balances: balData || DEFAULT_BALANCES,
+          settlementPlan: planData || DEFAULT_SETTLEMENT_PLAN,
+          chores: choreData || [],
+          bills: billData || [],
+          shopping: shopData || [],
+          meals: mealData || [],
+          mealSummary: mealSumData || null,
+          activity: actData || [],
+          announcements: annData || [],
+        });
       }
     } catch (err) {
       const msg = err?.message || '';
-      const isNoHousehold =
-        msg.includes('not a member') || msg.includes('Household not found');
+      const isNoHousehold = msg.includes('not a member') || msg.includes('Household not found');
       if (isNoHousehold) {
         resetDomainState();
+      } else if (snapshot?.household && msg.includes('Unable to reach server')) {
+        applyHouseholdPayload({ ...snapshot.household, houseRules: snapshot.houseRules, members: snapshot.members });
+        setExpenses(snapshot.expenses || []);
+        setRecurringExpenses(snapshot.recurringExpenses || []);
+        setSettlements(snapshot.settlements || []);
+        setBalances(snapshot.balances || DEFAULT_BALANCES);
+        setSettlementPlan(snapshot.settlementPlan || DEFAULT_SETTLEMENT_PLAN);
+        setChores(snapshot.chores || []);
+        setBills(snapshot.bills || []);
+        setShopping(snapshot.shopping || []);
+        setMeals(snapshot.meals || []);
+        setMealSummary(snapshot.mealSummary || null);
+        setActivity(snapshot.activity || []);
+        setAnnouncements(snapshot.announcements || []);
       } else {
         setError(msg || 'Failed to load household data');
       }
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated, applyHouseholdPayload, resetDomainState]);
+  }, [isAuthenticated, currentUserId, applyHouseholdPayload, resetDomainState]);
 
   useEffect(() => {
-    fetchAll();
+    const t = setTimeout(() => {
+      fetchAll();
+    }, 0);
+    return () => clearTimeout(t);
   }, [fetchAll, user?.id]);
+
+  // Replay queued offline actions cleanly when connectivity returns
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const flushQueue = async () => {
+      const qKey = queueKeyForUser(currentUserId);
+      const pending = readJsonStorage(qKey, []);
+      if (!Array.isArray(pending) || pending.length === 0) return;
+
+      const failed = [];
+      for (const op of pending) {
+        try {
+          if (op.type === 'shopping_add') {
+            await api.post('/shopping', op.payload);
+          } else if (op.type === 'shopping_toggle') {
+            await api.patch(`/shopping/${op.id}/toggle`);
+          } else if (op.type === 'chore_toggle') {
+            await api.patch(`/chores/${op.id}/toggle`);
+          }
+        } catch (err) {
+          if (err?.message?.includes('Unable to reach server')) {
+            failed.push(op);
+          }
+        }
+      }
+      writeJsonStorage(qKey, failed);
+      window.dispatchEvent(new CustomEvent('dwellio:queue-updated', { detail: { count: failed.length } }));
+      if (failed.length < pending.length) {
+        fetchAll();
+      }
+    };
+
+    window.addEventListener('online', flushQueue);
+    return () => window.removeEventListener('online', flushQueue);
+  }, [isAuthenticated, currentUserId, fetchAll]);
 
   // ─── Socket.IO Real-Time Sync Across All Modules ──────
   useEffect(() => {
@@ -278,6 +418,10 @@ export function HouseholdProvider({ children }) {
     const handleChoreCreated = (newChore) => {
       setChores((prev) => [newChore, ...prev.filter((c) => c.id !== newChore.id)]);
       scheduleActivityRefresh();
+    };
+
+    const handleChoreUpdated = (updatedChore) => {
+      setChores((prev) => prev.map((c) => (c.id === updatedChore.id ? updatedChore : c)));
     };
 
     const handleChoreToggled = (updatedChore) => {
@@ -337,6 +481,26 @@ export function HouseholdProvider({ children }) {
       setAnnouncements((prev) => [newAnn, ...prev.filter((a) => a.id !== newAnn.id)]);
     };
 
+    const handleAnnouncementUpdated = (updatedAnn) => {
+      setAnnouncements((prev) => {
+        const list = prev.map((a) => (a.id === updatedAnn.id ? updatedAnn : a));
+        return [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned));
+      });
+    };
+
+    const handleAnnouncementDeleted = ({ id }) => {
+      setAnnouncements((prev) => prev.filter((a) => a.id !== id));
+    };
+
+    const handleMealUpdated = (updatedMeal) => {
+      setMeals((prev) => {
+        const exists = prev.some((m) => m.id === updatedMeal.id);
+        return exists
+          ? prev.map((m) => (m.id === updatedMeal.id ? updatedMeal : m))
+          : [...prev, updatedMeal];
+      });
+    };
+
     const handleHouseholdUpdated = (updates) => {
       if (updates.houseRules) {
         setHouseRules(updates.houseRules);
@@ -358,8 +522,8 @@ export function HouseholdProvider({ children }) {
     };
 
     const handleMemberRemoved = async (payload) => {
-      const currentUserId = user?.id || user?._id;
-      if (payload?.userId && currentUserId && payload.userId === currentUserId.toString()) {
+      const uid = user?.id || user?._id;
+      if (payload?.userId && uid && payload.userId === uid.toString()) {
         await refreshUser();
         resetDomainState();
         return;
@@ -394,6 +558,7 @@ export function HouseholdProvider({ children }) {
     socket.on('recurring:updated', handleRecurringUpdated);
     socket.on('recurring:deleted', handleRecurringDeleted);
     socket.on('chore:created', handleChoreCreated);
+    socket.on('chore:updated', handleChoreUpdated);
     socket.on('chore:toggled', handleChoreToggled);
     socket.on('chore:deleted', handleChoreDeleted);
     socket.on('bill:created', handleBillCreated);
@@ -404,6 +569,9 @@ export function HouseholdProvider({ children }) {
     socket.on('shopping:toggled', handleShoppingToggled);
     socket.on('shopping:removed', handleShoppingRemoved);
     socket.on('announcement:posted', handleAnnouncementPosted);
+    socket.on('announcement:updated', handleAnnouncementUpdated);
+    socket.on('announcement:deleted', handleAnnouncementDeleted);
+    socket.on('meal:updated', handleMealUpdated);
     socket.on('household:updated', handleHouseholdUpdated);
     socket.on('household:member_joined', handleMemberJoined);
     socket.on('household:member_removed', handleMemberRemoved);
@@ -421,6 +589,7 @@ export function HouseholdProvider({ children }) {
       socket.off('recurring:updated', handleRecurringUpdated);
       socket.off('recurring:deleted', handleRecurringDeleted);
       socket.off('chore:created', handleChoreCreated);
+      socket.off('chore:updated', handleChoreUpdated);
       socket.off('chore:toggled', handleChoreToggled);
       socket.off('chore:deleted', handleChoreDeleted);
       socket.off('bill:created', handleBillCreated);
@@ -431,6 +600,9 @@ export function HouseholdProvider({ children }) {
       socket.off('shopping:toggled', handleShoppingToggled);
       socket.off('shopping:removed', handleShoppingRemoved);
       socket.off('announcement:posted', handleAnnouncementPosted);
+      socket.off('announcement:updated', handleAnnouncementUpdated);
+      socket.off('announcement:deleted', handleAnnouncementDeleted);
+      socket.off('meal:updated', handleMealUpdated);
       socket.off('household:updated', handleHouseholdUpdated);
       socket.off('household:member_joined', handleMemberJoined);
       socket.off('household:member_removed', handleMemberRemoved);
@@ -445,11 +617,13 @@ export function HouseholdProvider({ children }) {
       const created = await api.post('/expenses', {
         title: expense.title,
         description: expense.description || '',
+        category: expense.category || 'Other',
         amount: expense.amount,
         payerId: expense.payerId || undefined,
         splitType: expense.splitType || 'equal',
         participantIds: expense.participantIds || [],
         shares: expense.shares || null,
+        receipt: expense.receipt ?? null,
         clientRequestId,
       });
 
@@ -499,9 +673,7 @@ export function HouseholdProvider({ children }) {
         setExpenses((prev) => [result.expense, ...prev.filter((e) => e.id !== result.expense.id)]);
       }
       if (result?.recurring) {
-        setRecurringExpenses((prev) =>
-          prev.map((r) => (r.id === id ? result.recurring : r))
-        );
+        setRecurringExpenses((prev) => prev.map((r) => (r.id === id ? result.recurring : r)));
       }
       scheduleLedgerRefresh();
       return result;
@@ -516,7 +688,7 @@ export function HouseholdProvider({ children }) {
 
   // ─── SETTLEMENTS ───────────────────────────────────────
   const recordSettlement = useCallback(
-    async ({ toId, fromId, amount, amountPaise, paymentMethod = 'UPI', note = '' }) => {
+    async ({ toId, fromId, amount, amountPaise, paymentMethod = 'UPI', note = '', proof = null }) => {
       const clientRequestId = `stl_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
       const created = await api.post('/settlements', {
         toId,
@@ -525,6 +697,7 @@ export function HouseholdProvider({ children }) {
         amountPaise,
         paymentMethod,
         note,
+        proof,
         clientRequestId,
       });
 
@@ -559,10 +732,12 @@ export function HouseholdProvider({ children }) {
 
   const confirmSmartSettlementPlan = useCallback(
     async (transactions, paymentMethod = 'UPI') => {
+      const clientRequestId = `smart_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
       const result = await api.post('/households/current/smart-settle', {
         transactions,
         paymentMethod,
         note: 'Smart settlement plan execution',
+        clientRequestId,
       });
       await Promise.all([fetchSettlements(), fetchBalances(), fetchSettlementPlan(), fetchActivity()]);
       return result;
@@ -578,6 +753,9 @@ export function HouseholdProvider({ children }) {
         assigneeId: chore.assigneeId || undefined,
         section: chore.section,
         dueDate: chore.dueDate,
+        frequency: chore.frequency || 'none',
+        rotate: Boolean(chore.rotate),
+        rotationPool: chore.rotationPool || [],
       });
       setChores((prev) => [created, ...prev.filter((c) => c.id !== created.id)]);
       scheduleActivityRefresh();
@@ -586,14 +764,25 @@ export function HouseholdProvider({ children }) {
     [scheduleActivityRefresh]
   );
 
+  const updateChore = useCallback(async (chore) => {
+    const updated = await api.put(`/chores/${chore.id}`, chore);
+    setChores((prev) => prev.map((c) => (c.id === chore.id ? updated : c)));
+    return updated;
+  }, []);
+
   const toggleChore = useCallback(
     async (id) => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        enqueueOfflineAction({ type: 'chore_toggle', id });
+        setChores((prev) => prev.map((c) => (c.id === id ? { ...c, done: !c.done } : c)));
+        return null;
+      }
       const result = await api.patch(`/chores/${id}/toggle`);
       setChores((prev) => prev.map((c) => (c.id === id ? result : c)));
       scheduleActivityRefresh();
       return result;
     },
-    [scheduleActivityRefresh]
+    [enqueueOfflineAction, scheduleActivityRefresh]
   );
 
   const deleteChore = useCallback(
@@ -618,6 +807,7 @@ export function HouseholdProvider({ children }) {
         payerId: bill.payerId,
         participantIds: bill.participantIds,
         icon: bill.icon,
+        recurringFrequency: bill.recurringFrequency || 'none',
       });
       setBills((prev) => [created, ...prev.filter((b) => b.id !== created.id)]);
       scheduleActivityRefresh();
@@ -644,8 +834,14 @@ export function HouseholdProvider({ children }) {
   const toggleBillPaid = useCallback(
     async (id, options = {}) => {
       const result = await api.patch(`/bills/${id}/toggle-paid`, options);
-      setBills((prev) => prev.map((b) => (b.id === id ? result : b)));
-      if (options?.recordExpense) {
+      setBills((prev) => {
+        const updatedList = prev.map((b) => (b.id === id ? result : b));
+        if (result?.nextBill && !updatedList.some((b) => b.id === result.nextBill.id)) {
+          return [result.nextBill, ...updatedList];
+        }
+        return updatedList;
+      });
+      if (options?.recordExpense || options?.revertExpense) {
         await Promise.all([
           api.get('/expenses').then((expData) => setExpenses(expData || [])).catch(() => {}),
           fetchBalances(),
@@ -659,32 +855,110 @@ export function HouseholdProvider({ children }) {
   );
 
   // ─── SHOPPING ──────────────────────────────────────────
-  const addShopping = useCallback(async (item) => {
-    const created = await api.post('/shopping', {
-      label: item.label,
-      quantity: item.quantity,
-      category: item.category,
-    });
-    setShopping((prev) => [created, ...prev.filter((s) => s.id !== created.id)]);
-    return created;
-  }, []);
+  const addShopping = useCallback(
+    async (item) => {
+      const payload = {
+        label: item.label,
+        quantity: item.quantity,
+        category: item.category,
+      };
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        enqueueOfflineAction({ type: 'shopping_add', payload });
+        const optimistic = {
+          id: `offline_${Date.now()}`,
+          ...payload,
+          done: false,
+          addedBy: user?.name || 'You',
+        };
+        setShopping((prev) => [optimistic, ...prev]);
+        return optimistic;
+      }
+      const created = await api.post('/shopping', payload);
+      setShopping((prev) => [created, ...prev.filter((s) => s.id !== created.id)]);
+      return created;
+    },
+    [enqueueOfflineAction, user?.name]
+  );
 
-  const toggleShopping = useCallback(async (id) => {
-    const updated = await api.patch(`/shopping/${id}/toggle`);
-    setShopping((prev) => prev.map((i) => (i.id === id ? updated : i)));
-    return updated;
-  }, []);
+  const toggleShopping = useCallback(
+    async (id) => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        enqueueOfflineAction({ type: 'shopping_toggle', id });
+        setShopping((prev) => prev.map((i) => (i.id === id ? { ...i, done: !i.done } : i)));
+        return null;
+      }
+      const updated = await api.patch(`/shopping/${id}/toggle`);
+      setShopping((prev) => prev.map((i) => (i.id === id ? updated : i)));
+      return updated;
+    },
+    [enqueueOfflineAction]
+  );
 
   const removeShopping = useCallback(async (id) => {
     await api.delete(`/shopping/${id}`);
     setShopping((prev) => prev.filter((i) => i.id !== id));
   }, []);
 
-  // ─── ANNOUNCEMENTS ────────────────────────────────────
-  const addAnnouncement = useCallback(async (text, pinned = false) => {
-    const created = await api.post('/announcements', { text, pinned });
-    setAnnouncements((prev) => [created, ...prev.filter((a) => a.id !== created.id)]);
+  // ─── MEALS ─────────────────────────────────────────────
+  const upsertMealSlot = useCallback(async (payload) => {
+    const updated = await api.put('/meals/slot', payload);
+    setMeals((prev) => {
+      const exists = prev.some((m) => m.id === updated.id);
+      return exists ? prev.map((m) => (m.id === updated.id ? updated : m)) : [...prev, updated];
+    });
+    api.get('/meals/summary').then((sum) => sum && setMealSummary(sum)).catch(() => {});
+    return updated;
+  }, []);
+
+  const updateMealMenu = useCallback(async (payload) => {
+    const updated = await api.patch('/meals/menu', payload);
+    setMeals((prev) => {
+      const exists = prev.some((m) => m.id === updated.id);
+      return exists ? prev.map((m) => (m.id === updated.id ? updated : m)) : [...prev, updated];
+    });
+    return updated;
+  }, []);
+
+  const splitMealExpense = useCallback(
+    async (payload) => {
+      const res = await api.post('/meals/split-expense', payload);
+      if (res?.expense) {
+        setExpenses((prev) => [res.expense, ...prev.filter((e) => e.id !== res.expense.id)]);
+      }
+      scheduleLedgerRefresh();
+      return res;
+    },
+    [scheduleLedgerRefresh]
+  );
+
+  // ─── ANNOUNCEMENTS & POLLS ─────────────────────────────
+  const addAnnouncement = useCallback(async (text, pinned = false, poll = null) => {
+    const created = await api.post('/announcements', { text, pinned, poll });
+    setAnnouncements((prev) => {
+      const list = [created, ...prev.filter((a) => a.id !== created.id)];
+      return [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned));
+    });
     return created;
+  }, []);
+
+  const pinAnnouncement = useCallback(async (id) => {
+    const updated = await api.patch(`/announcements/${id}/pin`);
+    setAnnouncements((prev) => {
+      const list = prev.map((a) => (a.id === id ? updated : a));
+      return [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned));
+    });
+    return updated;
+  }, []);
+
+  const voteAnnouncement = useCallback(async (id, optionId) => {
+    const updated = await api.post(`/announcements/${id}/vote`, { optionId });
+    setAnnouncements((prev) => prev.map((a) => (a.id === id ? updated : a)));
+    return updated;
+  }, []);
+
+  const deleteAnnouncement = useCallback(async (id) => {
+    await api.delete(`/announcements/${id}`);
+    setAnnouncements((prev) => prev.filter((a) => a.id !== id));
   }, []);
 
   // ─── HOUSEHOLD MGMT ───────────────────────────────────
@@ -736,12 +1010,27 @@ export function HouseholdProvider({ children }) {
     [household?.id]
   );
 
+  const updateMemberRole = useCallback(
+    async (householdId, userId, role) => {
+      const hId = householdId || household?.id;
+      if (!hId) throw new Error('No household ID available');
+      const res = await api.patch(`/households/${hId}/members/${userId}/role`, { role });
+      if (Array.isArray(res?.members)) {
+        setMembers(res.members);
+      }
+      if (currentUserId && userId?.toString() === currentUserId.toString()) {
+        await refreshUser();
+      }
+      return res;
+    },
+    [household?.id, currentUserId, refreshUser]
+  );
+
   const removeMember = useCallback(
     async (householdId, userId) => {
       const hId = householdId || household?.id;
       if (!hId) throw new Error('No household ID available');
       await api.delete(`/households/${hId}/members/${userId}`);
-      const currentUserId = user?.id || user?._id;
       if (currentUserId && userId?.toString() === currentUserId.toString()) {
         await refreshUser();
         syncHouseholdSocket();
@@ -751,7 +1040,7 @@ export function HouseholdProvider({ children }) {
         scheduleLedgerRefresh();
       }
     },
-    [household?.id, user?.id, user?._id, refreshUser, syncHouseholdSocket, resetDomainState, scheduleLedgerRefresh]
+    [household?.id, currentUserId, refreshUser, syncHouseholdSocket, resetDomainState, scheduleLedgerRefresh]
   );
 
   return (
@@ -768,6 +1057,8 @@ export function HouseholdProvider({ children }) {
         chores,
         bills,
         shopping,
+        meals,
+        mealSummary,
         activity,
         announcements,
         loading,
@@ -788,6 +1079,7 @@ export function HouseholdProvider({ children }) {
         toggleSmartSettlement,
         confirmSmartSettlementPlan,
         addChore,
+        updateChore,
         toggleChore,
         deleteChore,
         addBill,
@@ -797,11 +1089,19 @@ export function HouseholdProvider({ children }) {
         toggleShopping,
         addShopping,
         removeShopping,
+        fetchMeals,
+        upsertMealSlot,
+        updateMealMenu,
+        splitMealExpense,
         addAnnouncement,
+        pinAnnouncement,
+        voteAnnouncement,
+        deleteAnnouncement,
         createHousehold,
         joinHousehold,
         updateHousehold,
         generateInviteCode,
+        updateMemberRole,
         removeMember,
         refetchAll: fetchAll,
       }}
@@ -811,6 +1111,7 @@ export function HouseholdProvider({ children }) {
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useHousehold() {
   const ctx = useContext(HouseholdContext);
   if (!ctx) throw new Error('useHousehold must be used within HouseholdProvider');

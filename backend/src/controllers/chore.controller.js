@@ -15,17 +15,31 @@ export const getAll = catchAsync(async (req, res) => {
 
 export const create = catchAsync(async (req, res) => {
   const householdId = getHouseholdId(req);
-  const { label, assigneeId, section, dueDate } = req.body;
+  const { label, assigneeId, section, dueDate, frequency, rotate, rotationPool } = req.body;
   const chore = await choreService.addChore({
     label,
     assigneeId: assigneeId || req.user._id,
     section,
     dueDate,
+    frequency,
+    rotate,
+    rotationPool,
     creatorId: req.user._id,
     householdId,
     emitSocket: req.emitSocket,
   });
   res.status(201).json({ success: true, data: chore });
+});
+
+export const update = catchAsync(async (req, res) => {
+  const chore = await choreService.updateChore(
+    req.params.id,
+    getHouseholdId(req),
+    req.body,
+    req.user._id,
+    req.emitSocket
+  );
+  res.status(200).json({ success: true, data: chore });
 });
 
 export const toggle = catchAsync(async (req, res) => {

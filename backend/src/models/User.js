@@ -40,6 +40,12 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    upiId: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: [80, 'UPI ID cannot exceed 80 characters'],
+    },
     household: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Household',
@@ -60,6 +66,7 @@ const userSchema = new mongoose.Schema(
       chore: { type: Boolean, default: true },
       announcement: { type: Boolean, default: true },
       shopping: { type: Boolean, default: true },
+      meal: { type: Boolean, default: true },
     },
     resetPasswordToken: {
       type: String,

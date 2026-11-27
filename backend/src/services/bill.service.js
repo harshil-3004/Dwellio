@@ -4,12 +4,14 @@ import User from '../models/User.js';
 import AppError from '../utils/AppError.js';
 import { createActivity } from './activity.service.js';
 import { fanOutNotification } from './notification.service.js';
-import { addExpense } from './expense.service.js';
+import { addExpense, deleteExpense } from './expense.service.js';
 
 const BILL_POPULATE = [
   { path: 'payer', select: 'name color avatar' },
   { path: 'participants', select: 'name color avatar' },
 ];
+
+const BILL_FREQUENCIES = ['none', 'weekly', 'monthly', 'quarterly', 'yearly'];
 
 function computeDueMeta(dueDate, fallbackDaysLeft = 0) {
   if (!dueDate) {
@@ -26,6 +28,16 @@ function computeDueMeta(dueDate, fallbackDaysLeft = 0) {
   const computedDays = Math.ceil((target - now) / (1000 * 60 * 60 * 24));
   const formattedDue = target.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   return { parsedDueDate, computedDays, formattedDue };
+}
+
+function advanceBillDueDate(dueDate, frequency) {
+  const base = dueDate ? new Date(dueDate) : new Date();
+  const next = new Date(base);
+  if (frequency === 'weekly') next.setDate(next.getDate() + 7);
+  else if (frequency === 'quarterly') next.setMonth(next.getMonth() + 3);
+  else if (frequency === 'yearly') next.setFullYear(next.getFullYear() + 1);
+  else next.setMonth(next.getMonth() + 1);
+  return next.toISOString().split('T')[0];
 }
 
 function statusFromDays(daysLeft) {
@@ -58,6 +70,7 @@ export async function addBill({
   payerId,
   participantIds,
   icon,
+  recurringFrequency = 'none',
   householdId,
   actorId,
   emitSocket,
@@ -98,6 +111,8 @@ export async function addBill({
     throw new AppError('Amount must be greater than 0.', 400);
   }
 
+  const cleanFrequency = BILL_FREQUENCIES.includes(recurringFrequency) ? recurringFrequency : 'none';
+
   const bill = await Bill.create({
     name: name.trim(),
     amount: cleanAmount,
@@ -109,6 +124,7 @@ export async function addBill({
     createdBy: actorId || resolvedPayerId,
     participants: rawParticipants,
     icon: icon || 'Zap',
+    recurringFrequency: cleanFrequency,
     household: householdId,
   });
 
@@ -171,6 +187,10 @@ export async function updateBill(billId, householdId, rawUpdates, emitSocket) {
 
   if (typeof rawUpdates.icon === 'string' && rawUpdates.icon.trim()) {
     existing.icon = rawUpdates.icon.trim();
+  }
+
+  if (rawUpdates.recurringFrequency && BILL_FREQUENCIES.includes(rawUpdates.recurringFrequency)) {
+    existing.recurringFrequency = rawUpdates.recurringFrequency;
   }
 
   if (rawUpdates.payerId) {
@@ -257,7 +277,7 @@ export async function deleteBill(billId, userId, householdId, emitSocket) {
 }
 
 /**
- * Toggle a bill's paid status and optionally record it in the Expenses ledger.
+ * Toggle a bill's paid status, optionally creating/reverting linked Expense and advancing recurring cycle.
  */
 export async function toggleBillPaid(billId, userId, householdId, emitSocket, options = {}) {
   const bill = await Bill.findOne({ _id: billId, household: householdId }).populate('payer', 'name');
@@ -270,6 +290,15 @@ export async function toggleBillPaid(billId, userId, householdId, emitSocket, op
       bill.daysLeft = computedDays;
     }
     bill.status = statusFromDays(typeof bill.daysLeft === 'number' ? bill.daysLeft : 0);
+
+    if (options?.revertExpense && bill.linkedExpense) {
+      try {
+        await deleteExpense(bill.linkedExpense.toString(), userId, householdId, emitSocket);
+      } catch {
+        // Ignore if linked expense was already deleted manually
+      }
+      bill.linkedExpense = null;
+    }
   } else {
     bill.status = 'paid';
   }
@@ -287,6 +316,7 @@ export async function toggleBillPaid(billId, userId, householdId, emitSocket, op
     const createdExpense = await addExpense({
       title: `${bill.name} Bill`,
       description: `Recorded from Bills (${bill.due || 'Settled'})`,
+      category: bill.name?.toLowerCase().includes('rent') ? 'Rent' : 'Utilities',
       amount: bill.amount,
       payerId: bill.payer?._id || bill.payer || userId,
       createdById: userId,
@@ -296,6 +326,25 @@ export async function toggleBillPaid(billId, userId, householdId, emitSocket, op
       emitSocket,
     });
     bill.linkedExpense = createdExpense.id;
+  }
+
+  // Generate next cycle automatically for recurring bills when settled
+  let nextBill = null;
+  if (!wasPaid && bill.recurringFrequency && bill.recurringFrequency !== 'none' && !bill.nextCycleCreated) {
+    bill.nextCycleCreated = true;
+    const nextDueStr = advanceBillDueDate(bill.dueDate, bill.recurringFrequency);
+    nextBill = await addBill({
+      name: bill.name,
+      amount: bill.amount,
+      dueDate: nextDueStr,
+      payerId: bill.payer?._id || bill.payer,
+      participantIds: (bill.participants || []).map((p) => p.toString()),
+      icon: bill.icon,
+      recurringFrequency: bill.recurringFrequency,
+      householdId,
+      actorId: userId,
+      emitSocket,
+    });
   }
 
   await bill.save();
@@ -326,12 +375,67 @@ export async function toggleBillPaid(billId, userId, householdId, emitSocket, op
 
   const populated = await Bill.findById(bill._id).populate(BILL_POPULATE);
   const formatted = formatBillForFrontend(populated);
+  if (nextBill) {
+    formatted.nextBill = nextBill;
+  }
 
   if (emitSocket) {
     emitSocket(householdId.toString(), 'bill:toggled', formatted, { room: true });
   }
 
   return formatted;
+}
+
+/**
+ * Sync overdue bill statuses and send reminders at most once per 24h when due today or overdue.
+ */
+export async function processBillDueReminders(emitSocket = null) {
+  const unpaidBills = await Bill.find({ status: { $ne: 'paid' }, dueDate: { $ne: null } });
+  const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+  let reminded = 0;
+
+  for (const bill of unpaidBills) {
+    const { computedDays } = computeDueMeta(bill.dueDate, bill.daysLeft);
+    const nextStatus = statusFromDays(computedDays);
+    let dirty = false;
+
+    if (bill.daysLeft !== computedDays || bill.status !== nextStatus) {
+      bill.daysLeft = computedDays;
+      bill.status = nextStatus;
+      dirty = true;
+    }
+
+    const lastSent = bill.lastReminderSentAt ? new Date(bill.lastReminderSentAt).getTime() : 0;
+    const dueForReminder = computedDays <= 0 && Date.now() - lastSent > ONE_DAY_MS;
+
+    if (dueForReminder) {
+      bill.lastReminderSentAt = new Date();
+      dirty = true;
+      reminded += 1;
+
+      const label =
+        computedDays === 0 ? 'due today' : `overdue by ${Math.abs(computedDays)} day${Math.abs(computedDays) === 1 ? '' : 's'}`;
+
+      await fanOutNotification({
+        actorId: bill.payer,
+        actorName: 'Bill Reminder',
+        householdId: bill.household,
+        type: 'bill',
+        title: `⚡ ${bill.name} bill ${computedDays < 0 ? 'overdue' : 'due today'}`,
+        message: `₹${Number(bill.amount).toLocaleString('en-IN')} is ${label}.`,
+        entityId: bill._id.toString(),
+        entityType: 'bill',
+        actionUrl: '/bills',
+        emitSocket,
+      }).catch(() => {});
+    }
+
+    if (dirty) {
+      await bill.save().catch(() => {});
+    }
+  }
+
+  return reminded;
 }
 
 function formatBillForFrontend(doc) {

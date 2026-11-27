@@ -1,7 +1,7 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, Edit3, RotateCw, Award } from 'lucide-react';
 import { useHousehold } from '../context/HouseholdContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -11,7 +11,14 @@ import ConfirmDialog from '../components/ui/ConfirmDialog';
 import EmptyState from '../components/ui/EmptyState';
 import { ui } from '../utils/styles';
 
-function AddChoreModal({ isOpen, onClose, onAdd, currentTab }) {
+const FREQ_LABELS = {
+  none: 'One-time',
+  daily: 'Daily',
+  weekly: 'Weekly',
+  biweekly: 'Bi-weekly',
+};
+
+function ChoreFormModal({ isOpen, onClose, onSave, currentTab, choreToEdit = null }) {
   const { members } = useHousehold();
   const { user } = useAuth();
   const currentUserName = user?.name || 'You';
@@ -25,35 +32,41 @@ function AddChoreModal({ isOpen, onClose, onAdd, currentTab }) {
   );
 
   const getMemberId = (m) => (m.id || m._id || m.name).toString();
+  const allIds = memberList.map(getMemberId);
 
-  const [label, setLabel] = useState('');
-  const [assigneeId, setAssigneeId] = useState('');
-  const [section, setSection] = useState('today');
-  const [dueDate, setDueDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [label, setLabel] = useState(choreToEdit?.label || '');
+  const [assigneeId, setAssigneeId] = useState(
+    choreToEdit?.assigneeId?.toString() || (allIds.includes(currentUserId) ? currentUserId : allIds[0] || '')
+  );
+  const [section, setSection] = useState(
+    choreToEdit?.section || (currentTab === 'house' ? 'house' : 'today')
+  );
+  const [dueDate, setDueDate] = useState(
+    choreToEdit?.dueDate || new Date().toISOString().split('T')[0]
+  );
+  const [frequency, setFrequency] = useState(choreToEdit?.frequency || 'none');
+  const [rotate, setRotate] = useState(Boolean(choreToEdit?.rotate));
+  const [rotationPool, setRotationPool] = useState(
+    choreToEdit?.rotationPool?.length > 0 ? choreToEdit.rotationPool : allIds
+  );
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const allIds = memberList.map(getMemberId);
-    setLabel('');
-    setAssigneeId(allIds.includes(currentUserId) ? currentUserId : allIds[0] || '');
-    setSection(currentTab === 'house' ? 'house' : 'today');
-    setDueDate(new Date().toISOString().split('T')[0]);
-  }, [isOpen, memberList, currentUserId, currentTab]);
-
-  async function handleAdd() {
+  async function handleSave() {
     if (!label.trim()) return;
     setSubmitting(true);
     try {
       const assignedMember = memberList.find((m) => getMemberId(m) === assigneeId) || memberList[0];
-      await onAdd({
+      await onSave({
+        ...(choreToEdit?.id ? { id: choreToEdit.id } : {}),
         label: label.trim(),
         assignee: assignedMember?.name,
         assigneeId: getMemberId(assignedMember),
         section,
         dueDate: dueDate || new Date().toISOString().split('T')[0],
+        frequency,
+        rotate: frequency !== 'none' && rotate,
+        rotationPool: frequency !== 'none' && rotate ? rotationPool : [],
       });
-      setLabel('');
       onClose();
     } catch {
       // Error handled by caller
@@ -63,7 +76,7 @@ function AddChoreModal({ isOpen, onClose, onAdd, currentTab }) {
   }
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Add chore">
+    <Modal isOpen={isOpen} onClose={onClose} title={choreToEdit ? 'Edit chore' : 'Add chore'}>
       <div className={ui.formGroup}>
         <label className={ui.label}>Task</label>
         <input
@@ -72,7 +85,7 @@ function AddChoreModal({ isOpen, onClose, onAdd, currentTab }) {
           placeholder="What needs doing?"
           value={label}
           onChange={(e) => setLabel(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
+          onKeyDown={(e) => e.key === 'Enter' && handleSave()}
         />
       </div>
       <div className={ui.formGroup}>
@@ -123,18 +136,79 @@ function AddChoreModal({ isOpen, onClose, onAdd, currentTab }) {
           />
         </div>
       </div>
+
+      <div className={ui.formGroup}>
+        <label className={ui.label}>Repeat & Auto-Rotation</label>
+        <div className="flex gap-1.5 flex-wrap mb-2">
+          {Object.entries(FREQ_LABELS).map(([k, text]) => (
+            <button
+              key={k}
+              type="button"
+              className={`${ui.chipBase} ${frequency === k ? ui.chipActive : ui.chipInactive}`}
+              onClick={() => setFrequency(k)}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
+
+        {frequency !== 'none' && (
+          <div className="p-3 rounded-xl bg-secondary/60 border border-border">
+            <label className="flex items-center justify-between gap-2 cursor-pointer mb-2">
+              <span className="text-[12px] font-semibold text-charcoal">
+                Rotate automatically to next flatmate on completion
+              </span>
+              <input
+                type="checkbox"
+                checked={rotate}
+                onChange={(e) => setRotate(e.target.checked)}
+              />
+            </label>
+            {rotate && (
+              <div className="flex gap-1.5 flex-wrap pt-1.5 border-t border-border">
+                <span className="text-[11px] text-sage-gray w-full">Rotation pool:</span>
+                {memberList.map((m) => {
+                  const mId = getMemberId(m);
+                  const inPool = rotationPool.includes(mId);
+                  return (
+                    <button
+                      key={mId}
+                      type="button"
+                      className={`${ui.chipBase} !text-[11px] !px-2.5 !py-0.5 ${
+                        inPool ? ui.chipActive : ui.chipInactive
+                      }`}
+                      onClick={() =>
+                        setRotationPool((prev) =>
+                          prev.includes(mId)
+                            ? prev.length > 1
+                              ? prev.filter((id) => id !== mId)
+                              : prev
+                            : [...prev, mId]
+                        )
+                      }
+                    >
+                      {mId === currentUserId ? 'You' : m.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
       <button
         className={`${ui.btnPrimary} w-full py-3`}
-        onClick={handleAdd}
+        onClick={handleSave}
         disabled={!label.trim() || submitting}
       >
-        {submitting ? 'Adding...' : 'Add chore'}
+        {submitting ? 'Saving...' : choreToEdit ? 'Save changes' : 'Add chore'}
       </button>
     </Modal>
   );
 }
 
-function ChoreItem({ chore, onToggle, onDelete, canDelete, currentUserId, currentUserName }) {
+function ChoreItem({ chore, onToggle, onEdit, onDelete, canModify, currentUserId, currentUserName }) {
   const [justCompleted, setJustCompleted] = useState(false);
 
   function handleToggle() {
@@ -169,30 +243,47 @@ function ChoreItem({ chore, onToggle, onDelete, canDelete, currentUserId, curren
           </svg>
         )}
       </motion.div>
-      <span
-        className={`text-[13px] flex-1 min-w-0 break-words transition-all duration-150 ${
-          chore.done ? 'line-through text-sage-gray' : 'text-charcoal'
-        }`}
-      >
-        {chore.label}
-      </span>
+      <div className="flex-1 min-w-0">
+        <span
+          className={`text-[13px] block break-words transition-all duration-150 ${
+            chore.done ? 'line-through text-sage-gray' : 'text-charcoal'
+          }`}
+        >
+          {chore.label}
+        </span>
+        {(chore.frequency && chore.frequency !== 'none') && (
+          <span className="inline-flex items-center gap-1 text-[10.5px] text-forest font-semibold mt-0.5">
+            <RotateCw size={10} />
+            {FREQ_LABELS[chore.frequency]}
+            {chore.rotate ? ' · Rotating' : ''}
+          </span>
+        )}
+      </div>
       <span className="text-[11px] text-sage-gray mr-1 shrink-0">
         {isAssignedToUser ? 'You' : chore.assignee}
       </span>
       <Avatar name={chore.assignee || 'Roommate'} size="xs" />
-      {canDelete && (
-        <button
-          type="button"
-          className={`${ui.btnGhost} ${ui.btnSm} !p-1 ml-0.5`}
-          onClick={(e) => {
-            e.stopPropagation();
-            onDelete(chore.id);
-          }}
-          aria-label={`Delete ${chore.label}`}
-          title="Delete chore"
-        >
-          <Trash2 size={13} className="text-sage-gray" />
-        </button>
+      {canModify && (
+        <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            className={`${ui.btnGhost} ${ui.btnSm} !p-1`}
+            onClick={() => onEdit(chore)}
+            aria-label={`Edit ${chore.label}`}
+            title="Edit chore"
+          >
+            <Edit3 size={13} className="text-sage-gray" />
+          </button>
+          <button
+            type="button"
+            className={`${ui.btnGhost} ${ui.btnSm} !p-1`}
+            onClick={() => onDelete(chore.id)}
+            aria-label={`Delete ${chore.label}`}
+            title="Delete chore"
+          >
+            <Trash2 size={13} className="text-sage-gray" />
+          </button>
+        </div>
       )}
     </motion.div>
   );
@@ -201,22 +292,39 @@ function ChoreItem({ chore, onToggle, onDelete, canDelete, currentUserId, curren
 export default function Chores() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { chores, hasHousehold, loading, toggleChore, addChore, deleteChore } = useHousehold();
+  const { chores, members, hasHousehold, loading, toggleChore, addChore, updateChore, deleteChore } = useHousehold();
   const toast = useToast();
   const [tab, setTab] = useState('today');
   const [showAdd, setShowAdd] = useState(false);
+  const [editingChore, setEditingChore] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
 
   const currentUserName = user?.name || 'You';
   const currentUserId = (user?.id || user?._id || '').toString();
   const isAdmin = user?.role === 'Admin';
 
-  const canDeleteChore = (chore) => {
+  const canModifyChore = (chore) => {
     if (isAdmin) return true;
     if (currentUserId && chore.creatorId?.toString() === currentUserId) return true;
     if (currentUserId && chore.assigneeId?.toString() === currentUserId) return true;
     return false;
   };
+
+  const leaderboard = useMemo(() => {
+    const counts = new Map();
+    (members || []).forEach((m) => {
+      const mId = (m.id || m._id).toString();
+      counts.set(mId, { id: mId, name: m.name, count: 0 });
+    });
+    (chores || []).forEach((c) => {
+      if (!c.done) return;
+      const doneId = (c.completedById || c.assigneeId || '').toString();
+      if (!doneId) return;
+      const prev = counts.get(doneId) || { id: doneId, name: c.completedBy || c.assignee || 'Member', count: 0 };
+      counts.set(doneId, { ...prev, count: prev.count + 1 });
+    });
+    return Array.from(counts.values()).sort((a, b) => b.count - a.count);
+  }, [chores, members]);
 
   const filtered = chores.filter((c) => {
     if (tab === 'today') return c.section === 'today' || !c.section;
@@ -248,12 +356,17 @@ export default function Chores() {
     }
   }
 
-  async function handleAdd(chore) {
+  async function handleSave(choreData) {
     try {
-      await addChore(chore);
-      toast.success('Chore added');
+      if (choreData.id) {
+        await updateChore(choreData);
+        toast.success('Chore updated');
+      } else {
+        await addChore(choreData);
+        toast.success('Chore added');
+      }
     } catch (err) {
-      toast.error(err.message || 'Failed to add chore');
+      toast.error(err.message || 'Failed to save chore');
       throw err;
     }
   }
@@ -298,12 +411,30 @@ export default function Chores() {
           </button>
         </div>
 
-        <div className="h-1.5 rounded-full bg-secondary overflow-hidden mb-4">
+        <div className="h-1.5 rounded-full bg-secondary overflow-hidden mb-3.5">
           <div
             className="h-full rounded-full bg-forest transition-[width] duration-400"
             style={{ width: todayTotal > 0 ? `${(todayDone / todayTotal) * 100}%` : '0%' }}
           />
         </div>
+
+        {leaderboard.some((m) => m.count > 0) && (
+          <div className="flex items-center gap-2 flex-wrap px-3.5 py-2.5 rounded-xl bg-card border border-border mb-3.5">
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-sage-gray uppercase tracking-[0.4px]">
+              <Award size={12} className="text-forest" /> Fairness:
+            </span>
+            {leaderboard.map((m) => (
+              <span
+                key={m.id}
+                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-secondary text-[11px] font-semibold text-charcoal"
+              >
+                <Avatar name={m.name} size="xs" />
+                <span>{m.id === currentUserId ? 'You' : m.name}</span>
+                <span className="text-forest font-bold">{m.count}</span>
+              </span>
+            ))}
+          </div>
+        )}
 
         <div className="flex gap-1.5 flex-wrap mb-4">
           {[
@@ -349,8 +480,9 @@ export default function Chores() {
                   key={c.id}
                   chore={c}
                   onToggle={handleToggle}
+                  onEdit={(item) => setEditingChore(item)}
                   onDelete={(id) => setConfirmDeleteId(id)}
-                  canDelete={canDeleteChore(c)}
+                  canModify={canModifyChore(c)}
                   currentUserId={currentUserId}
                   currentUserName={currentUserName}
                 />
@@ -360,8 +492,9 @@ export default function Chores() {
                   key={c.id}
                   chore={c}
                   onToggle={handleToggle}
+                  onEdit={(item) => setEditingChore(item)}
                   onDelete={(id) => setConfirmDeleteId(id)}
-                  canDelete={canDeleteChore(c)}
+                  canModify={canModifyChore(c)}
                   currentUserId={currentUserId}
                   currentUserName={currentUserName}
                 />
@@ -371,7 +504,19 @@ export default function Chores() {
         )}
       </motion.div>
 
-      <AddChoreModal isOpen={showAdd} onClose={() => setShowAdd(false)} onAdd={handleAdd} currentTab={tab} />
+      {(showAdd || editingChore) && (
+        <ChoreFormModal
+          key={editingChore?.id || `new_${tab}`}
+          isOpen
+          onClose={() => {
+            setShowAdd(false);
+            setEditingChore(null);
+          }}
+          onSave={handleSave}
+          currentTab={tab}
+          choreToEdit={editingChore}
+        />
+      )}
 
       <ConfirmDialog
         isOpen={!!confirmDeleteId}

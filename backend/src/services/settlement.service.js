@@ -2,9 +2,10 @@ import Settlement from '../models/Settlement.js';
 import User from '../models/User.js';
 import Household from '../models/Household.js';
 import AppError from '../utils/AppError.js';
+import { validateImageDataUrl } from '../utils/imageDataUrl.js';
 import { createActivity } from './activity.service.js';
 import { fanOutNotification } from './notification.service.js';
-import { getHouseholdDebtGraph, calculateHouseholdBalances } from './balance.service.js';
+import { getHouseholdDebtGraph } from './balance.service.js';
 
 /**
  * Record a peer-to-peer settlement payment.
@@ -15,6 +16,7 @@ export async function recordSettlement({
   amountPaise,
   paymentMethod = 'UPI',
   note = '',
+  proof = null,
   householdId,
   createdById,
   clientRequestId = null,
@@ -92,6 +94,11 @@ export async function recordSettlement({
     throw new AppError('Payer or recipient account was not found.', 404);
   }
 
+  const validatedProof = validateImageDataUrl(proof, {
+    maxBytes: 1_500_000,
+    fieldLabel: 'Payment proof image',
+  }) || null;
+
   // Create the settlement record
   const settlement = await Settlement.create({
     household: householdId,
@@ -100,6 +107,7 @@ export async function recordSettlement({
     amountPaise,
     paymentMethod,
     note: note || '',
+    proof: validatedProof,
     createdBy: createdById,
     clientRequestId,
     status: 'active',
@@ -233,6 +241,7 @@ export async function executeSmartSettlementPlan({
   transactions,
   paymentMethod = 'UPI',
   note = 'Smart settlement plan',
+  batchClientRequestId = null,
   emitSocket = null,
 }) {
   if (!Array.isArray(transactions) || transactions.length === 0) {
@@ -241,10 +250,12 @@ export async function executeSmartSettlementPlan({
 
   const createdSettlements = [];
   try {
-    for (const tx of transactions) {
+    for (let idx = 0; idx < transactions.length; idx++) {
+      const tx = transactions[idx];
       const fromId = tx.from?.id || tx.fromId || tx.from;
       const toId = tx.to?.id || tx.toId || tx.to;
       const amountPaise = tx.amountPaise || Math.round((tx.amount || 0) * 100);
+      const itemClientRequestId = batchClientRequestId ? `${batchClientRequestId}_${idx}` : null;
 
       const st = await recordSettlement({
         fromId,
@@ -254,6 +265,7 @@ export async function executeSmartSettlementPlan({
         note: tx.note || note,
         householdId,
         createdById,
+        clientRequestId: itemClientRequestId,
         emitSocket,
       });
       createdSettlements.push(st);

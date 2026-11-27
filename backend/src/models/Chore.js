@@ -30,6 +30,34 @@ const choreSchema = new mongoose.Schema(
       type: String,
       default: () => new Date().toISOString().split('T')[0],
     },
+    frequency: {
+      type: String,
+      enum: ['none', 'daily', 'weekly', 'biweekly'],
+      default: 'none',
+    },
+    rotate: {
+      type: Boolean,
+      default: false,
+    },
+    rotationPool: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+      },
+    ],
+    completedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    completedAt: {
+      type: Date,
+      default: null,
+    },
+    nextInstanceCreated: {
+      type: Boolean,
+      default: false,
+    },
     household: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Household',

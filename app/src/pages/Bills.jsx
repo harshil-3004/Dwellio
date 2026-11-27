@@ -18,6 +18,7 @@ import {
   Edit3,
   Search,
   AlertCircle,
+  Repeat,
 } from 'lucide-react';
 import { useHousehold } from '../context/HouseholdContext';
 import { useAuth } from '../context/AuthContext';
@@ -69,7 +70,14 @@ const AVAILABLE_ICONS = [
   { key: 'Receipt', label: 'General', Icon: Receipt },
 ];
 
-// Helper to format ISO date YYYY-MM-DD
+const BILL_FREQUENCIES = [
+  { key: 'none', label: 'One-time' },
+  { key: 'weekly', label: 'Weekly' },
+  { key: 'monthly', label: 'Monthly' },
+  { key: 'quarterly', label: 'Quarterly' },
+  { key: 'yearly', label: 'Yearly' },
+];
+
 function getTomorrowDateStr() {
   const d = new Date();
   d.setDate(d.getDate() + 7);
@@ -101,6 +109,7 @@ function BillModal({ isOpen, onClose, billToEdit, onSave }) {
       : getTomorrowDateStr()
   );
   const [icon, setIcon] = useState(billToEdit?.icon || 'Zap');
+  const [recurringFrequency, setRecurringFrequency] = useState(billToEdit?.recurringFrequency || 'none');
   const [payerId, setPayerId] = useState(
     billToEdit?.payerId || billToEdit?.payer?._id || user?.id || user?._id || memberList[0]?.id
   );
@@ -157,6 +166,7 @@ function BillModal({ isOpen, onClose, billToEdit, onSave }) {
         dueDate,
         due: formattedDue,
         icon,
+        recurringFrequency,
         payerId,
         participantIds: selectedParticipants,
       };
@@ -254,6 +264,24 @@ function BillModal({ isOpen, onClose, billToEdit, onSave }) {
             }}
           />
           {errors.dueDate && <p className={ui.errorText}>{errors.dueDate}</p>}
+        </div>
+      </div>
+
+      <div className={ui.formGroup}>
+        <label className={ui.label}>Recurrence Cycle</label>
+        <div className="flex flex-wrap gap-1.5">
+          {BILL_FREQUENCIES.map((freq) => (
+            <button
+              type="button"
+              key={freq.key}
+              className={`${ui.chipBase} ${
+                recurringFrequency === freq.key ? ui.chipActive : ui.chipInactive
+              }`}
+              onClick={() => setRecurringFrequency(freq.key)}
+            >
+              {freq.label}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -366,7 +394,9 @@ export default function Bills() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingBill, setEditingBill] = useState(null);
   const [confirmPayBill, setConfirmPayBill] = useState(null);
+  const [confirmUnpayBill, setConfirmUnpayBill] = useState(null);
   const [alsoRecordExpense, setAlsoRecordExpense] = useState(false);
+  const [alsoRevertExpense, setAlsoRevertExpense] = useState(true);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
 
   const currentUserId = (user?.id || user?._id || '').toString();
@@ -398,16 +428,18 @@ export default function Bills() {
   const totalUpcoming = useMemo(() => upcomingBills.reduce((s, b) => s + (Number(b.amount) || 0), 0), [upcomingBills]);
   const totalPaid = useMemo(() => paidBills.reduce((s, b) => s + (Number(b.amount) || 0), 0), [paidBills]);
 
-  async function handleTogglePaid(billId, recordExpense = false) {
+  async function handleTogglePaid(billId, options = {}) {
     try {
       const bill = bills.find((b) => (b.id || b._id) === billId);
       const willBePaid = bill?.status !== 'paid';
-      await toggleBillPaid(billId, { recordExpense });
+      const updated = await toggleBillPaid(billId, options);
       toast.success(
         willBePaid
-          ? recordExpense
-            ? `Marked "${bill?.name}" as paid & logged to Expenses!`
-            : `Marked "${bill?.name}" as paid!`
+          ? options.recordExpense
+            ? `Marked "${bill?.name}" as paid & logged to Expenses!${updated?.nextBill ? ' Next cycle created.' : ''}`
+            : `Marked "${bill?.name}" as paid!${updated?.nextBill ? ' Next cycle created.' : ''}`
+          : options.revertExpense
+          ? `Restored "${bill?.name}" & removed linked expense.`
           : `Restored "${bill?.name}" to upcoming.`
       );
     } catch (err) {
@@ -631,6 +663,12 @@ export default function Bills() {
                                 : `Due ${bill.due || 'Soon'}`}
                             </span>
                           )}
+
+                          {bill.recurringFrequency && bill.recurringFrequency !== 'none' && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-forest/10 text-forest capitalize">
+                              <Repeat size={9} /> {bill.recurringFrequency}
+                            </span>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-1.5 text-[11.5px] text-sage-gray flex-wrap">
@@ -660,7 +698,14 @@ export default function Bills() {
                         {isPaid ? (
                           <button
                             className={`${ui.btnSecondary} ${ui.btnSm}`}
-                            onClick={() => handleTogglePaid(bId)}
+                            onClick={() => {
+                              if (bill.linkedExpense) {
+                                setAlsoRevertExpense(true);
+                                setConfirmUnpayBill(bill);
+                              } else {
+                                handleTogglePaid(bId);
+                              }
+                            }}
                           >
                             <RotateCcw size={11} /> Mark unpaid
                           </button>
@@ -705,6 +750,7 @@ export default function Bills() {
 
       {isAddModalOpen && (
         <BillModal
+          key="new-bill"
           isOpen={isAddModalOpen}
           onClose={() => setIsAddModalOpen(false)}
           onSave={handleSaveBill}
@@ -713,6 +759,7 @@ export default function Bills() {
 
       {editingBill && (
         <BillModal
+          key={editingBill.id || editingBill._id}
           isOpen={!!editingBill}
           billToEdit={editingBill}
           onClose={() => setEditingBill(null)}
@@ -754,12 +801,53 @@ export default function Bills() {
             onClick={() => {
               if (confirmPayBill) {
                 const id = confirmPayBill.id || confirmPayBill._id;
-                handleTogglePaid(id, alsoRecordExpense);
+                handleTogglePaid(id, { recordExpense: alsoRecordExpense });
                 setConfirmPayBill(null);
               }
             }}
           >
             Confirm paid
+          </button>
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={!!confirmUnpayBill}
+        onClose={() => setConfirmUnpayBill(null)}
+        title="Restore bill to unpaid?"
+        size="sm"
+      >
+        <p className="text-[13px] text-sage-gray leading-relaxed mb-3.5">
+          <strong>{confirmUnpayBill?.name}</strong> previously recorded an expense entry when marked paid.
+        </p>
+        <label className="flex items-center gap-2 px-3 py-2.5 rounded-[10px] bg-secondary text-[12.5px] text-charcoal cursor-pointer mb-4">
+          <input
+            type="checkbox"
+            checked={alsoRevertExpense}
+            onChange={(e) => setAlsoRevertExpense(e.target.checked)}
+          />
+          <span>Also remove the linked expense from shared Expenses</span>
+        </label>
+        <div className="flex gap-2 justify-end">
+          <button
+            type="button"
+            className={`${ui.btnSecondary} ${ui.btnSm}`}
+            onClick={() => setConfirmUnpayBill(null)}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className={`${ui.btnPrimary} ${ui.btnSm}`}
+            onClick={() => {
+              if (confirmUnpayBill) {
+                const id = confirmUnpayBill.id || confirmUnpayBill._id;
+                handleTogglePaid(id, { revertExpense: alsoRevertExpense });
+                setConfirmUnpayBill(null);
+              }
+            }}
+          >
+            Mark unpaid
           </button>
         </div>
       </Modal>

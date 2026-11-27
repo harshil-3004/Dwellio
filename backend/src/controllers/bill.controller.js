@@ -15,7 +15,7 @@ export const getAll = catchAsync(async (req, res) => {
 
 export const create = catchAsync(async (req, res) => {
   const householdId = getHouseholdId(req);
-  const { name, amount, due, dueDate, daysLeft, status, payerId, participantIds, icon } = req.body;
+  const { name, amount, due, dueDate, daysLeft, status, payerId, participantIds, icon, recurringFrequency } = req.body;
   const bill = await billService.addBill({
     name,
     amount,
@@ -26,6 +26,7 @@ export const create = catchAsync(async (req, res) => {
     payerId: payerId || req.user._id,
     participantIds: participantIds || [],
     icon,
+    recurringFrequency,
     householdId,
     actorId: req.user._id,
     emitSocket: req.emitSocket,
@@ -45,12 +46,13 @@ export const remove = catchAsync(async (req, res) => {
 
 export const togglePaid = catchAsync(async (req, res) => {
   const recordExpense = Boolean(req.body?.recordExpense);
+  const revertExpense = Boolean(req.body?.revertExpense);
   const bill = await billService.toggleBillPaid(
     req.params.id,
     req.user._id,
     getHouseholdId(req),
     req.emitSocket,
-    { recordExpense }
+    { recordExpense, revertExpense }
   );
   res.status(200).json({ success: true, data: bill });
 });

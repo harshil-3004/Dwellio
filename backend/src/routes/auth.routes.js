@@ -63,8 +63,17 @@ router.put(
   auth,
   [
     body('name').optional().isString().trim().isLength({ min: 2, max: 50 }).withMessage('Name must be 2-50 characters'),
+    body('avatar').optional({ nullable: true, checkFalsy: true }).isString().isLength({ max: 250 }),
+    body('upiId').optional({ nullable: true, checkFalsy: true }).isString().trim().isLength({ max: 80 }),
     body('theme').optional().isIn(['light', 'dark']).withMessage('Theme must be light or dark'),
     body('color').optional().isString().matches(/^#[0-9a-fA-F]{6}$/).withMessage('Invalid color format'),
+    body('notificationPreferences').optional().isObject().withMessage('notificationPreferences must be an object'),
+    body('notificationPreferences.expense').optional().isBoolean(),
+    body('notificationPreferences.bill').optional().isBoolean(),
+    body('notificationPreferences.chore').optional().isBoolean(),
+    body('notificationPreferences.announcement').optional().isBoolean(),
+    body('notificationPreferences.shopping').optional().isBoolean(),
+    body('notificationPreferences.meal').optional().isBoolean(),
   ],
   validate,
   ctrl.updateProfile

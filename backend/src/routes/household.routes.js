@@ -62,6 +62,14 @@ router.post(
 );
 
 router.delete('/:id/members/:userId', validateHouseholdParam, validateObjectId('userId'), ctrl.removeMember);
+router.patch(
+  '/:id/members/:userId/role',
+  validateHouseholdParam,
+  validateObjectId('userId'),
+  [body('role').isIn(['Admin', 'Member']).withMessage('Role must be Admin or Member')],
+  validate,
+  ctrl.updateMemberRole
+);
 
 // Balance & Settlement routes
 router.get('/:id/balances', validateHouseholdParam, ctrl.getBalances);

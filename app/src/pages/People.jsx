@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import QRCode from 'qrcode';
 import {
@@ -15,6 +15,10 @@ import {
   Edit3,
   UserMinus,
   LogOut,
+  Pin,
+  Trash2,
+  BarChart3,
+  ShieldCheck,
 } from 'lucide-react';
 import { useHousehold } from '../context/HouseholdContext';
 import { useAuth } from '../context/AuthContext';
@@ -22,6 +26,7 @@ import { useToast } from '../context/ToastContext';
 import Avatar from '../components/ui/Avatar';
 import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
+import { formatCurrency } from '../utils/formatCurrency';
 import { ui } from '../utils/styles';
 
 const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.05 } } };
@@ -33,12 +38,17 @@ export default function People() {
     household,
     houseRules,
     members,
+    balances,
     announcements,
     addAnnouncement,
+    pinAnnouncement,
+    voteAnnouncement,
+    deleteAnnouncement,
     generateInviteCode,
     joinHousehold,
     createHousehold,
     updateHousehold,
+    updateMemberRole,
     removeMember,
     hasHousehold,
   } = useHousehold();
@@ -46,6 +56,10 @@ export default function People() {
 
   const [showAnnouncement, setShowAnnouncement] = useState(false);
   const [newAnnouncement, setNewAnnouncement] = useState('');
+  const [pinNewNotice, setPinNewNotice] = useState(false);
+  const [includePoll, setIncludePoll] = useState(false);
+  const [pollOptions, setPollOptions] = useState(['', '']);
+
   const [showInvite, setShowInvite] = useState(false);
   const [showJoinModal, setShowJoinModal] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -78,6 +92,15 @@ export default function People() {
   const isAdmin = user?.role === 'Admin';
   const currentUserId = (user?.id || user?._id || '').toString();
   const currentUserName = user?.name || 'You';
+
+  const memberNetWarning = useMemo(() => {
+    const map = {};
+    (balances?.memberSummaries || []).forEach((ms) => {
+      const uid = (ms.user?.id || ms.user?._id || '').toString();
+      if (uid) map[uid] = ms.netBalance || 0;
+    });
+    return map;
+  }, [balances]);
 
   useEffect(() => {
     if (household?.inviteCode && showInvite) {
@@ -139,10 +162,22 @@ export default function People() {
 
   async function handlePost() {
     if (!newAnnouncement.trim()) return;
+    const validPollOpts = pollOptions.map((o) => o.trim()).filter(Boolean);
+    if (includePoll && validPollOpts.length < 2) {
+      toast.error('Enter at least 2 poll options');
+      return;
+    }
     setSubmitting(true);
     try {
-      await addAnnouncement(newAnnouncement.trim());
+      await addAnnouncement(
+        newAnnouncement.trim(),
+        pinNewNotice,
+        includePoll ? { question: newAnnouncement.trim(), options: validPollOpts } : null
+      );
       setNewAnnouncement('');
+      setPinNewNotice(false);
+      setIncludePoll(false);
+      setPollOptions(['', '']);
       setShowAnnouncement(false);
       toast.success('Announcement posted');
     } catch (err) {
@@ -195,6 +230,17 @@ export default function People() {
       toast.error(err.message || 'Failed to create flat');
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleToggleMemberRole(member) {
+    const targetId = (member.id || member._id).toString();
+    const nextRole = member.role === 'Admin' ? 'Member' : 'Admin';
+    try {
+      await updateMemberRole(household.id, targetId, nextRole);
+      toast.success(`${member.name} is now ${nextRole}`);
+    } catch (err) {
+      toast.error(err.message || 'Failed to change role');
     }
   }
 
@@ -313,6 +359,8 @@ export default function People() {
   ];
 
   const inviteCode = household.inviteCode || 'CODE EXPIRED';
+  const myNet = memberNetWarning[currentUserId] || 0;
+  const removeTargetNet = memberToRemove ? memberNetWarning[(memberToRemove.id || memberToRemove._id)?.toString()] || 0 : 0;
 
   return (
     <div className={ui.page}>
@@ -380,21 +428,28 @@ export default function People() {
                 </div>
                 <span
                   className={`text-[11px] font-semibold px-2.5 py-[3px] rounded-full shrink-0 ${
-                    m.role === 'Admin'
-                      ? 'bg-forest text-white'
-                      : 'bg-secondary text-sage-gray'
+                    m.role === 'Admin' ? 'bg-forest text-white' : 'bg-secondary text-sage-gray'
                   }`}
                 >
                   {m.role || 'Member'}
                 </span>
                 {isAdmin && !isMe && (
-                  <button
-                    className={`${ui.btnGhost} ${ui.btnSm} !p-1`}
-                    onClick={() => setMemberToRemove(m)}
-                    title={`Remove ${m.name}`}
-                  >
-                    <UserMinus size={14} className="text-danger" />
-                  </button>
+                  <>
+                    <button
+                      className={`${ui.btnGhost} ${ui.btnSm} !p-1`}
+                      onClick={() => handleToggleMemberRole(m)}
+                      title={m.role === 'Admin' ? 'Demote to Member' : 'Promote to Admin'}
+                    >
+                      <ShieldCheck size={14} className={m.role === 'Admin' ? 'text-forest' : 'text-sage-gray'} />
+                    </button>
+                    <button
+                      className={`${ui.btnGhost} ${ui.btnSm} !p-1`}
+                      onClick={() => setMemberToRemove(m)}
+                      title={`Remove ${m.name}`}
+                    >
+                      <UserMinus size={14} className="text-danger" />
+                    </button>
+                  </>
                 )}
               </div>
             );
@@ -403,25 +458,94 @@ export default function People() {
 
         <motion.div variants={fadeUp} className={`${ui.card} mb-2.5`}>
           <div className={ui.cardHeader}>
-            <span className={ui.cardHeaderTitle}>Announcements</span>
+            <span className={ui.cardHeaderTitle}>Announcements & Polls</span>
           </div>
           {(announcements || []).length === 0 ? (
             <div className="py-5 px-4 text-center">
               <p className="text-[13px] text-sage-gray">
-                No announcements yet. Post a notice to your flatmates.
+                No announcements yet. Post a notice or poll to your flatmates.
               </p>
             </div>
           ) : (
-            announcements.map((a) => (
-              <div key={a.id || a._id} className="px-4 py-3.5 border-b border-border last:border-b-0">
-                <div className="flex items-center gap-2 mb-2">
-                  <Avatar name={a.author} size="sm" />
-                  <p className="text-[12px] font-semibold text-charcoal">{a.author}</p>
-                  <span className="text-[11px] text-sage-gray ml-auto">{a.time || 'Recent'}</span>
+            announcements.map((a) => {
+              const aId = a.id || a._id;
+              const isAuthor = currentUserId && a.authorId?.toString() === currentUserId;
+              const canManageNotice = isAdmin || isAuthor;
+              return (
+                <div
+                  key={aId}
+                  className={`px-4 py-3.5 border-b border-border last:border-b-0 ${
+                    a.pinned ? 'bg-forest/5' : ''
+                  }`}
+                >
+                  <div className="flex items-center gap-2 mb-2">
+                    <Avatar name={a.author} size="sm" />
+                    <p className="text-[12px] font-semibold text-charcoal">{a.author}</p>
+                    {a.pinned && (
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-forest/15 text-forest text-[10px] font-bold">
+                        <Pin size={9} /> Pinned
+                      </span>
+                    )}
+                    <span className="text-[11px] text-sage-gray ml-auto">{a.time || 'Recent'}</span>
+                    {canManageNotice && (
+                      <div className="flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => pinAnnouncement(aId).catch((e) => toast.error(e.message))}
+                          className="p-1 rounded hover:bg-secondary text-sage-gray cursor-pointer"
+                          title={a.pinned ? 'Unpin' : 'Pin to top'}
+                        >
+                          <Pin size={12} className={a.pinned ? 'text-forest' : ''} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteAnnouncement(aId).catch((e) => toast.error(e.message))}
+                          className="p-1 rounded hover:bg-secondary text-sage-gray hover:text-danger cursor-pointer"
+                          title="Delete announcement"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <p className="text-[13px] text-charcoal leading-relaxed pl-10 break-words">{a.text}</p>
+
+                  {a.poll && a.poll.options?.length > 0 && (
+                    <div className="mt-2.5 pl-10 flex flex-col gap-1.5">
+                      {a.poll.options.map((opt) => {
+                        const voted = (opt.votes || []).includes(currentUserId);
+                        const pct = a.poll.totalVotes > 0 ? Math.round((opt.count / a.poll.totalVotes) * 100) : 0;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => voteAnnouncement(aId, opt.id).catch((e) => toast.error(e.message))}
+                            className={`relative overflow-hidden flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-left text-[12px] cursor-pointer transition-colors ${
+                              voted ? 'border-forest bg-forest/10 font-semibold' : 'border-border bg-secondary/50 hover:border-forest'
+                            }`}
+                          >
+                            <div
+                              className="absolute inset-y-0 left-0 bg-forest/10 pointer-events-none transition-all duration-300"
+                              style={{ width: `${pct}%` }}
+                            />
+                            <span className="relative z-10 text-charcoal flex items-center gap-1.5">
+                              {voted && <Check size={12} className="text-forest" />}
+                              {opt.text}
+                            </span>
+                            <span className="relative z-10 text-[11px] font-bold text-sage-gray">
+                              {opt.count} ({pct}%)
+                            </span>
+                          </button>
+                        );
+                      })}
+                      <span className="text-[10.5px] text-sage-gray">
+                        {a.poll.totalVotes} {a.poll.totalVotes === 1 ? 'vote' : 'votes'}
+                      </span>
+                    </div>
+                  )}
                 </div>
-                <p className="text-[13px] text-charcoal leading-relaxed pl-10 break-words">{a.text}</p>
-              </div>
-            ))
+              );
+            })
           )}
         </motion.div>
 
@@ -477,18 +601,58 @@ export default function People() {
       <Modal isOpen={showAnnouncement} onClose={() => setShowAnnouncement(false)} title="Post announcement">
         <textarea
           autoFocus
-          rows={4}
-          className={`${ui.input} resize-none mb-3.5`}
-          placeholder="What's the announcement?"
+          rows={3}
+          className={`${ui.input} resize-none mb-2.5`}
+          placeholder="What's the announcement or poll question?"
           value={newAnnouncement}
           onChange={(e) => setNewAnnouncement(e.target.value)}
         />
+        <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+          <label className="flex items-center gap-1.5 text-[12px] text-charcoal cursor-pointer">
+            <input type="checkbox" checked={pinNewNotice} onChange={(e) => setPinNewNotice(e.target.checked)} />
+            <span>Pin to top</span>
+          </label>
+          <button
+            type="button"
+            className={`${ui.chipBase} !text-[11px] ${includePoll ? ui.chipActive : ui.chipInactive}`}
+            onClick={() => setIncludePoll((p) => !p)}
+          >
+            <BarChart3 size={12} /> {includePoll ? 'Remove Poll' : 'Add Poll'}
+          </button>
+        </div>
+
+        {includePoll && (
+          <div className="p-3 rounded-xl bg-secondary/60 border border-border flex flex-col gap-2 mb-3">
+            <span className="text-[11px] font-semibold text-sage-gray">Poll options</span>
+            {pollOptions.map((opt, idx) => (
+              <input
+                key={idx}
+                className={`${ui.input} !py-1.5 !text-[12px]`}
+                placeholder={`Option ${idx + 1}`}
+                value={opt}
+                onChange={(e) =>
+                  setPollOptions((prev) => prev.map((v, i) => (i === idx ? e.target.value : v)))
+                }
+              />
+            ))}
+            {pollOptions.length < 5 && (
+              <button
+                type="button"
+                className="text-[11px] font-semibold text-forest self-start hover:underline cursor-pointer"
+                onClick={() => setPollOptions((prev) => [...prev, ''])}
+              >
+                + Add option
+              </button>
+            )}
+          </div>
+        )}
+
         <button
           className={`${ui.btnPrimary} w-full py-3`}
           onClick={handlePost}
           disabled={!newAnnouncement.trim() || submitting}
         >
-          {submitting ? 'Posting...' : 'Post to household'}
+          {submitting ? 'Posting...' : includePoll ? 'Post poll to household' : 'Post to household'}
         </button>
       </Modal>
 
@@ -627,7 +791,13 @@ export default function People() {
         onClose={() => setMemberToRemove(null)}
         onConfirm={handleRemoveMemberConfirm}
         title={`Remove ${memberToRemove?.name}?`}
-        message="They will lose access to this household, though existing ledger history will remain intact."
+        message={
+          Math.abs(removeTargetNet) > 0
+            ? `Warning: ${memberToRemove?.name} currently has an unsettled net balance of ${formatCurrency(
+                removeTargetNet
+              )} (${removeTargetNet < 0 ? 'owes flatmates' : 'is owed by flatmates'}). Historical ledger entries remain intact.`
+            : 'They will lose access to this household, though existing ledger history will remain intact.'
+        }
         confirmText="Remove"
         variant="danger"
       />
@@ -637,7 +807,13 @@ export default function People() {
         onClose={() => setShowLeaveConfirm(false)}
         onConfirm={handleLeaveHousehold}
         title="Leave household?"
-        message="You will no longer see expenses, bills, or chores for this flat unless invited back."
+        message={
+          Math.abs(myNet) > 0
+            ? `Warning: You currently have an unsettled net balance of ${formatCurrency(myNet)} (${
+                myNet < 0 ? 'you owe flatmates' : 'you are owed'
+              }). You will lose access unless invited back.`
+            : 'You will no longer see expenses, bills, or chores for this flat unless invited back.'
+        }
         confirmText="Leave"
         variant="danger"
       />

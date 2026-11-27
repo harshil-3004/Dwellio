@@ -51,7 +51,7 @@ export async function createHousehold(userId, data) {
 
   const populated = await Household.findById(household._id).populate(
     'members',
-    'name email role color avatar joined'
+    'name email role color avatar joined upiId'
   );
   return populated.toJSON();
 }
@@ -67,7 +67,7 @@ export async function getCurrentHousehold(userId) {
 
   const household = await Household.findById(user.household).populate(
     'members',
-    'name email role color avatar joined'
+    'name email role color avatar joined upiId'
   );
   if (!household) {
     throw new AppError('Household not found.', 404);
@@ -120,7 +120,7 @@ export async function updateHousehold(householdId, userId, data, emitSocket) {
   const household = await Household.findByIdAndUpdate(householdId, updates, {
     new: true,
     runValidators: true,
-  }).populate('members', 'name email role color avatar joined');
+  }).populate('members', 'name email role color avatar joined upiId');
 
   if (!household) {
     throw new AppError('Household not found.', 404);
@@ -214,7 +214,7 @@ export async function joinHousehold(userId, inviteCode, emitSocket) {
 
   const populated = await Household.findById(household._id).populate(
     'members',
-    'name email role color avatar joined'
+    'name email role color avatar joined upiId'
   );
   const formatted = populated.toJSON();
 
@@ -290,7 +290,7 @@ export async function removeMember(householdId, targetUserId, requestingUserId, 
   if (emitSocket) {
     const updatedHousehold = await Household.findById(householdId).populate(
       'members',
-      'name email role color avatar joined'
+      'name email role color avatar joined upiId'
     );
     emitSocket(
       householdId.toString(),
@@ -301,4 +301,60 @@ export async function removeMember(householdId, targetUserId, requestingUserId, 
   }
 
   return { removed: true };
+}
+
+/**
+ * Promote or demote a household member's role (Admin only, prevents zero admins).
+ */
+export async function updateMemberRole(householdId, targetUserId, nextRole, requestingUserId, emitSocket) {
+  if (!['Admin', 'Member'].includes(nextRole)) {
+    throw new AppError('Role must be Admin or Member.', 400);
+  }
+
+  const requester = await User.findById(requestingUserId);
+  if (!requester?.household?.equals(householdId)) {
+    throw new AppError('You are not a member of this household.', 403);
+  }
+  if (requester.role !== 'Admin') {
+    throw new AppError('Only household admins can change member roles.', 403);
+  }
+
+  const household = await Household.findById(householdId);
+  if (!household) throw new AppError('Household not found.', 404);
+
+  const isMember = household.members.some((m) => m.toString() === targetUserId.toString());
+  if (!isMember) throw new AppError('Target user is not a member of this household.', 404);
+
+  const targetUser = await User.findById(targetUserId);
+  if (!targetUser) throw new AppError('User not found.', 404);
+
+  if (targetUser.role === 'Admin' && nextRole === 'Member') {
+    const adminCount = await User.countDocuments({
+      _id: { $in: household.members },
+      role: 'Admin',
+    });
+    if (adminCount <= 1) {
+      throw new AppError('At least one Admin must remain in the household.', 400);
+    }
+  }
+
+  targetUser.role = nextRole;
+  await targetUser.save();
+
+  const updatedHousehold = await Household.findById(householdId).populate(
+    'members',
+    'name email role color avatar joined upiId'
+  );
+  const formatted = updatedHousehold.toJSON();
+
+  if (emitSocket) {
+    emitSocket(
+      householdId.toString(),
+      'household:updated',
+      { members: formatted.members },
+      { room: true }
+    );
+  }
+
+  return formatted.members;
 }

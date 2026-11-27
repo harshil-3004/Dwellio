@@ -3,9 +3,11 @@ import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import Household from '../models/Household.js';
 import Notification from '../models/Notification.js';
+import PushSubscription from '../models/PushSubscription.js';
 import AppError from '../utils/AppError.js';
 import env from '../config/env.js';
 import { leaveUserHouseholdRoom } from '../socket/index.js';
+import { isEmailConfigured, sendPasswordResetEmail } from './email.service.js';
 
 /**
  * Register a new user.
@@ -69,7 +71,7 @@ export async function getMe(userId) {
 /**
  * Update the authenticated user's profile, theme, or notification preferences.
  */
-export async function updateProfile(userId, { name, avatar, color, theme, notificationPreferences }, emitSocket) {
+export async function updateProfile(userId, { name, avatar, upiId, color, theme, notificationPreferences }, emitSocket) {
   const user = await User.findById(userId);
   if (!user) {
     throw new AppError('User not found.', 404);
@@ -91,6 +93,14 @@ export async function updateProfile(userId, { name, avatar, color, theme, notifi
     user.avatar = avatar ? String(avatar) : null;
   }
 
+  if (upiId !== undefined) {
+    const cleanedUpi = String(upiId || '').trim();
+    if (cleanedUpi && !/^[a-zA-Z0-9._-]{2,}@[a-zA-Z0-9.-]{2,}$/.test(cleanedUpi)) {
+      throw new AppError('Enter a valid UPI ID (e.g. name@upi).', 400);
+    }
+    user.upiId = cleanedUpi;
+  }
+
   if (typeof color === 'string' && /^#[0-9a-fA-F]{6}$/.test(color.trim())) {
     user.color = color.trim();
   }
@@ -100,7 +110,7 @@ export async function updateProfile(userId, { name, avatar, color, theme, notifi
   }
 
   if (notificationPreferences && typeof notificationPreferences === 'object') {
-    const allowedPrefs = ['expense', 'bill', 'chore', 'announcement', 'shopping'];
+    const allowedPrefs = ['expense', 'bill', 'chore', 'announcement', 'shopping', 'meal'];
     if (!user.notificationPreferences) {
       user.notificationPreferences = {};
     }
@@ -165,7 +175,7 @@ export async function forgotPassword({ email }) {
   const normalizedEmail = email.trim().toLowerCase();
   const user = await User.findOne({ email: normalizedEmail });
 
-  const emailConfigured = Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+  const emailConfigured = isEmailConfigured();
 
   if (user) {
     const rawToken = crypto.randomBytes(32).toString('hex');
@@ -175,8 +185,14 @@ export async function forgotPassword({ email }) {
     user.resetPasswordExpires = new Date(Date.now() + 30 * 60 * 1000); // 30 minutes
     await user.save({ validateBeforeSave: false });
 
-    if (env.isDev) {
-      const resetUrl = `${env.CLIENT_URL}/reset-password?token=${rawToken}`;
+    const resetUrl = `${env.CLIENT_URL}/reset-password?token=${rawToken}`;
+    if (emailConfigured) {
+      await sendPasswordResetEmail({
+        to: normalizedEmail,
+        name: user.name,
+        resetUrl,
+      });
+    } else if (env.isDev) {
       console.log(`[Dwellio Auth] Password reset URL for ${normalizedEmail}: ${resetUrl}`);
     }
   }
@@ -268,6 +284,7 @@ export async function deleteAccount(userId, { password }, emitSocket) {
   }
 
   await Notification.deleteMany({ recipient: userId });
+  await PushSubscription.deleteMany({ user: userId });
   await User.findByIdAndDelete(userId);
 
   return { deleted: true };

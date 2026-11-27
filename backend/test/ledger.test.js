@@ -5,6 +5,13 @@ import {
   calculatePercentageSplitPaise,
   calculateSharesRatioSplitPaise,
 } from '../src/services/balance.service.js';
+import { computeMealSplitSummary } from '../src/services/meal.service.js';
+import {
+  computeNextDueDateStr,
+  getNextRotationAssigneeId,
+} from '../src/services/chore.service.js';
+import { advanceDateByFrequency } from '../src/services/recurringExpense.service.js';
+import { validateImageDataUrl } from '../src/utils/imageDataUrl.js';
 
 test('calculateEqualSplitPaise - deterministic remainder distribution without penny loss', () => {
   // Test Case 1: ₹100 split 3 ways (10000 paise / 3)
@@ -201,4 +208,83 @@ test('calculateSharesRatioSplitPaise - ratio/shares split without penny loss', (
   assert.equal(shares[1].amountPaise, 2500);
   assert.equal(shares[2].amountPaise, 2500);
   assert.equal(shares.reduce((acc, s) => acc + s.amountPaise, 0), 10000);
+});
+
+
+test('computeMealSplitSummary - counts member plates and guest multipliers accurately', () => {
+  const members = [
+    { _id: 'u1', name: 'Alice' },
+    { _id: 'u2', name: 'Bob' },
+    { _id: 'u3', name: 'Charlie' },
+  ];
+  const meals = [
+    {
+      attendees: [
+        { user: 'u1', status: 'in', guestCount: 2 }, // 1 + 2 = 3 plates
+        { user: 'u2', status: 'out', guestCount: 4 }, // 0 plates (opted out)
+      ],
+    },
+    {
+      attendees: [
+        { user: 'u1', status: 'in', guestCount: 0 }, // +1 = 4 plates
+        { user: 'u2', status: 'in', guestCount: 0 }, // +1 = 1 plate
+      ],
+    },
+  ];
+
+  const summary = computeMealSplitSummary(meals, members);
+  assert.equal(summary.totalPlates, 5);
+  assert.deepEqual(
+    summary.breakdown.map((b) => ({ userId: b.userId, plates: b.plates })),
+    [
+      { userId: 'u1', plates: 4 },
+      { userId: 'u2', plates: 1 },
+      { userId: 'u3', plates: 0 },
+    ]
+  );
+  assert.deepEqual(summary.shares, [
+    { userId: 'u1', shares: 4 },
+    { userId: 'u2', shares: 1 },
+  ]);
+});
+
+test('computeNextDueDateStr & getNextRotationAssigneeId - date offsets and round-robin rotation', () => {
+  assert.equal(computeNextDueDateStr('2026-04-10', 'daily'), '2026-04-11');
+  assert.equal(computeNextDueDateStr('2026-04-10', 'weekly'), '2026-04-17');
+  assert.equal(computeNextDueDateStr('2026-04-10', 'biweekly'), '2026-04-24');
+
+  const pool = ['u1', 'u2', 'u3'];
+  assert.equal(getNextRotationAssigneeId(pool, 'u1', 'u1'), 'u2');
+  assert.equal(getNextRotationAssigneeId(pool, 'u3', 'u1'), 'u1');
+  assert.equal(getNextRotationAssigneeId(pool, 'u99', 'u2'), 'u1');
+  assert.equal(getNextRotationAssigneeId([], 'u2', 'u1'), 'u2');
+});
+
+test('advanceDateByFrequency - steps cleanly and fast-forwards stale recurring schedules', () => {
+  const jan1 = new Date('2026-01-01T00:00:00.000Z');
+  const nextWeek = advanceDateByFrequency(jan1, 'weekly');
+  assert.equal(nextWeek.toISOString().split('T')[0], '2026-01-08');
+
+  const stale = new Date(Date.now() - 86400_000 * 35);
+  const caughtUp = advanceDateByFrequency(stale, 'weekly', { advancePastNow: true });
+  assert.ok(caughtUp.getTime() > Date.now());
+});
+
+test('validateImageDataUrl - permits raster base64 data URLs and blocks SVG or oversized payloads', () => {
+  assert.equal(validateImageDataUrl(undefined), undefined);
+  assert.equal(validateImageDataUrl(''), null);
+  assert.equal(validateImageDataUrl(null), null);
+
+  const validPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  assert.equal(validateImageDataUrl(validPng, { fieldLabel: 'Receipt' }), validPng);
+
+  assert.throws(
+    () => validateImageDataUrl('data:image/svg+xml;base64,PHN2Zy8+', { fieldLabel: 'Receipt' }),
+    (err) => err.statusCode === 400
+  );
+
+  assert.throws(
+    () => validateImageDataUrl(validPng, { maxBytes: 10, fieldLabel: 'Receipt' }),
+    (err) => err.statusCode === 400
+  );
 });

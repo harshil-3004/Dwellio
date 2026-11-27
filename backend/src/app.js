@@ -15,6 +15,7 @@ import activityRoutes from './routes/activity.routes.js';
 import announcementRoutes from './routes/announcement.routes.js';
 import notificationRoutes from './routes/notification.routes.js';
 import settlementRoutes from './routes/settlement.routes.js';
+import mealRoutes from './routes/meal.routes.js';
 
 export function createApp() {
   const app = express();
@@ -42,7 +43,7 @@ export function createApp() {
       credentials: true,
     })
   );
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '4mb' }));
   app.use(express.urlencoded({ extended: true }));
 
   // Attach emitSocket to every request for use in controllers/services
@@ -63,6 +64,7 @@ export function createApp() {
   app.use('/api/activity', activityRoutes);
   app.use('/api/announcements', announcementRoutes);
   app.use('/api/notifications', notificationRoutes);
+  app.use('/api/meals', mealRoutes);
 
   // Health check
   app.get('/api/health', (_req, res) => {

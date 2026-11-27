@@ -16,9 +16,28 @@ router.post(
     body('assigneeId').optional().isMongoId().withMessage('Invalid assignee ID'),
     body('section').optional().isIn(['today', 'mine', 'house']).withMessage('Invalid chore section'),
     body('dueDate').optional().isString(),
+    body('frequency').optional().isIn(['none', 'daily', 'weekly', 'biweekly']).withMessage('Invalid frequency'),
+    body('rotate').optional().isBoolean(),
+    body('rotationPool').optional().isArray(),
   ],
   validate,
   ctrl.create
+);
+
+router.put(
+  '/:id',
+  validateObjectId('id'),
+  [
+    body('label').optional().isString().trim().notEmpty().withMessage('Chore label cannot be empty').isLength({ max: 120 }),
+    body('assigneeId').optional().isMongoId().withMessage('Invalid assignee ID'),
+    body('section').optional().isIn(['today', 'mine', 'house']).withMessage('Invalid chore section'),
+    body('dueDate').optional().isString(),
+    body('frequency').optional().isIn(['none', 'daily', 'weekly', 'biweekly']).withMessage('Invalid frequency'),
+    body('rotate').optional().isBoolean(),
+    body('rotationPool').optional().isArray(),
+  ],
+  validate,
+  ctrl.update
 );
 
 router.patch('/:id/toggle', validateObjectId('id'), ctrl.toggle);

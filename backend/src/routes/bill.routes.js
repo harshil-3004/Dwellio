@@ -17,6 +17,7 @@ router.post(
     body('payerId').optional().isMongoId().withMessage('Invalid payer ID'),
     body('participantIds').optional().isArray(),
     body('status').optional().isIn(['upcoming', 'due-soon', 'overdue', 'paid']),
+    body('recurringFrequency').optional().isIn(['none', 'weekly', 'monthly', 'quarterly', 'yearly']),
   ],
   validate,
   ctrl.create
@@ -31,6 +32,7 @@ router.put(
     body('payerId').optional().isMongoId().withMessage('Invalid payer ID'),
     body('participantIds').optional().isArray(),
     body('status').optional().isIn(['upcoming', 'due-soon', 'overdue', 'paid']),
+    body('recurringFrequency').optional().isIn(['none', 'weekly', 'monthly', 'quarterly', 'yearly']),
   ],
   validate,
   ctrl.update

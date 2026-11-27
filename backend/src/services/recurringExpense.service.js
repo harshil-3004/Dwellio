@@ -8,14 +8,31 @@ const RECURRING_POPULATE = [
   { path: 'payer', select: 'name color avatar' },
   { path: 'participants', select: 'name color avatar' },
   { path: 'createdBy', select: 'name' },
+  { path: 'shares.user', select: 'name color avatar' },
 ];
 
-function advanceDateByFrequency(dateVal, frequency) {
-  const d = new Date(dateVal || Date.now());
-  if (frequency === 'daily') d.setDate(d.getDate() + 1);
-  else if (frequency === 'weekly') d.setDate(d.getDate() + 7);
-  else if (frequency === 'yearly') d.setFullYear(d.getFullYear() + 1);
-  else d.setMonth(d.getMonth() + 1);
+const VALID_CATEGORIES = ['Food', 'Groceries', 'Utilities', 'Rent', 'Household', 'Transport', 'Entertainment', 'Other'];
+const VALID_SPLIT_TYPES = ['equal', 'custom', 'exact', 'percentage', 'shares'];
+
+export function advanceDateByFrequency(dateVal, frequency, { advancePastNow = false } = {}) {
+  const step = (d) => {
+    const next = new Date(d);
+    if (frequency === 'daily') next.setDate(next.getDate() + 1);
+    else if (frequency === 'weekly') next.setDate(next.getDate() + 7);
+    else if (frequency === 'yearly') next.setFullYear(next.getFullYear() + 1);
+    else next.setMonth(next.getMonth() + 1);
+    return next;
+  };
+
+  let d = step(dateVal || Date.now());
+  if (advancePastNow) {
+    const now = Date.now();
+    let safety = 0;
+    while (d.getTime() <= now && safety < 120) {
+      d = step(d);
+      safety += 1;
+    }
+  }
   return d;
 }
 
@@ -28,11 +45,13 @@ export async function getRecurringExpenses(householdId) {
 
 export async function createRecurringExpense({
   title,
+  category = 'Other',
   amount,
   amountPaise: providedPaise,
   payerId,
   participantIds = [],
   splitType = 'equal',
+  shares = null,
   frequency = 'monthly',
   nextDueDate,
   createdById,
@@ -68,6 +87,28 @@ export async function createRecurringExpense({
     }
   }
 
+  const cleanSplitType = VALID_SPLIT_TYPES.includes(splitType) ? splitType : 'equal';
+  let storedShares = [];
+  if (cleanSplitType !== 'equal' && Array.isArray(shares) && shares.length > 0) {
+    storedShares = shares.map((s) => {
+      const uid = (s.userId || s.user || '').toString();
+      if (!uid || !memberIds.includes(uid)) {
+        throw new AppError(`Participant ${uid || 'unknown'} is not a member of this household.`, 400);
+      }
+      return {
+        user: uid,
+        amountPaise:
+          s.amountPaise !== undefined
+            ? parseInt(s.amountPaise, 10)
+            : s.amount !== undefined
+            ? Math.round(Number(s.amount) * 100)
+            : null,
+        percentage: s.percentage !== undefined ? Number(s.percentage) : null,
+        shares: s.shares !== undefined ? Number(s.shares) : null,
+      };
+    });
+  }
+
   const parsedNextDue = nextDueDate ? new Date(nextDueDate) : advanceDateByFrequency(new Date(), frequency);
   if (isNaN(parsedNextDue.getTime())) {
     throw new AppError('Invalid nextDueDate.', 400);
@@ -76,10 +117,12 @@ export async function createRecurringExpense({
   const item = await RecurringExpense.create({
     household: householdId,
     title: title.trim(),
+    category: VALID_CATEGORIES.includes(category) ? category : 'Other',
     amountPaise,
     payer: resolvedPayerId,
     participants: resolvedParticipants,
-    splitType: ['equal', 'custom', 'percentage'].includes(splitType) ? splitType : 'equal',
+    splitType: cleanSplitType,
+    shares: storedShares,
     frequency: ['daily', 'weekly', 'monthly', 'yearly'].includes(frequency) ? frequency : 'monthly',
     nextDueDate: parsedNextDue,
     enabled: true,
@@ -113,23 +156,42 @@ export async function toggleRecurringExpense(id, householdId, emitSocket) {
   return formatted;
 }
 
-export async function triggerRecurringExpense(id, userId, householdId, emitSocket) {
+export async function triggerRecurringExpense(id, userId, householdId, emitSocket, options = {}) {
   const item = await RecurringExpense.findOne({ _id: id, household: householdId });
   if (!item) throw new AppError('Recurring expense not found.', 404);
+
+  const splitType = item.splitType || 'equal';
+  let sharesPayload = null;
+
+  if (splitType !== 'equal' && Array.isArray(item.shares) && item.shares.length > 0) {
+    sharesPayload = item.shares.map((s) => ({
+      userId: s.user.toString(),
+      ...(s.amountPaise !== null && s.amountPaise !== undefined ? { amountPaise: s.amountPaise } : {}),
+      ...(s.percentage !== null && s.percentage !== undefined ? { percentage: s.percentage } : {}),
+      ...(s.shares !== null && s.shares !== undefined ? { shares: s.shares } : {}),
+    }));
+  }
+
+  const effectiveSplitType = sharesPayload ? splitType : 'equal';
+  const participantIds = (item.participants || []).map((p) => p.toString());
 
   const expense = await addExpense({
     title: item.title,
     description: `Recurring (${item.frequency})`,
+    category: item.category || 'Other',
     amountPaise: item.amountPaise,
     payerId: item.payer,
     createdById: userId,
-    splitType: 'equal',
-    participantIds: item.participants.map((p) => p.toString()),
+    splitType: effectiveSplitType,
+    participantIds,
+    shares: sharesPayload,
     householdId,
     emitSocket,
   });
 
-  item.nextDueDate = advanceDateByFrequency(item.nextDueDate, item.frequency);
+  item.nextDueDate = advanceDateByFrequency(item.nextDueDate, item.frequency, {
+    advancePastNow: Boolean(options.advancePastNow),
+  });
   await item.save();
 
   const populated = await RecurringExpense.findById(item._id).populate(RECURRING_POPULATE);
@@ -168,6 +230,34 @@ export async function deleteRecurringExpense(id, userId, householdId, emitSocket
   return { deleted: true };
 }
 
+/**
+ * Process all due recurring expenses whose nextDueDate <= now.
+ * Triggered automatically by the background scheduler.
+ */
+export async function processDueRecurringExpenses(emitSocket = null) {
+  const dueItems = await RecurringExpense.find({
+    enabled: true,
+    nextDueDate: { $lte: new Date() },
+  });
+
+  let processed = 0;
+  for (const item of dueItems) {
+    try {
+      await triggerRecurringExpense(
+        item._id,
+        item.createdBy || item.payer,
+        item.household,
+        emitSocket,
+        { advancePastNow: true }
+      );
+      processed += 1;
+    } catch (err) {
+      console.warn('[Dwellio Scheduler] Failed recurring expense trigger:', item._id?.toString(), err.message);
+    }
+  }
+  return processed;
+}
+
 function formatRecurringForFrontend(doc) {
   const json = doc.toJSON();
   json.amount = (doc.amountPaise || 0) / 100;
@@ -177,5 +267,12 @@ function formatRecurringForFrontend(doc) {
   json.participantIds = (doc.participants || []).map((p) => (typeof p === 'object' ? p._id || p.id : p));
   json.createdBy = doc.createdBy?.name || 'Unknown';
   json.createdById = doc.createdBy?._id || doc.createdBy;
+  json.shares = (doc.shares || []).map((s) => ({
+    userId: s.user?._id || s.user,
+    user: s.user?.name || 'Member',
+    amountPaise: s.amountPaise,
+    percentage: s.percentage,
+    shares: s.shares,
+  }));
   return json;
 }

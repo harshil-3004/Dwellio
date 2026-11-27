@@ -16,6 +16,8 @@ import ShoppingItem from '../src/models/ShoppingItem.js';
 import Activity from '../src/models/Activity.js';
 import Announcement from '../src/models/Announcement.js';
 import Notification from '../src/models/Notification.js';
+import Meal from '../src/models/Meal.js';
+import PushSubscription from '../src/models/PushSubscription.js';
 
 const TEST_URI = 'mongodb://127.0.0.1:27017/dwellio_test';
 
@@ -49,6 +51,8 @@ async function cleanupTestData() {
     ShoppingItem.deleteMany({ household: { $in: testHouseholdIds } }),
     Activity.deleteMany({ household: { $in: testHouseholdIds } }),
     Announcement.deleteMany({ household: { $in: testHouseholdIds } }),
+    Meal.deleteMany({ household: { $in: testHouseholdIds } }),
+    PushSubscription.deleteMany({ user: { $in: testUserIds } }),
     Notification.deleteMany({
       $or: [{ household: { $in: testHouseholdIds } }, { recipient: { $in: testUserIds } }],
     }),
@@ -368,6 +372,290 @@ test('End-to-End API Audit Suite: Auth, IDOR Security, CRUD, Splits, Settlements
     });
     assert.equal(recTrigger.status, 201);
     assert.equal(recTrigger.json.data.expense.amount, 3000);
+
+    // 8b. Audit Fixes & New Modules (Receipts, Settle Auth, Unpay Revert, Recurring Shares, Chore Rotation, Polls, Meals, Roles, WebPush)
+    const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+    const svgReceiptAttempt = await apiReq(baseUrl, '/expenses', {
+      method: 'POST',
+      token: aliceToken,
+      body: {
+        title: 'Bad Receipt',
+        amount: 100,
+        category: 'Groceries',
+        receipt: 'data:image/svg+xml;base64,PHN2Zy8+',
+        payerId: aliceId,
+        participantIds: [aliceId, bobId],
+      },
+    });
+    assert.equal(svgReceiptAttempt.status, 400);
+
+    const catExp = await apiReq(baseUrl, '/expenses', {
+      method: 'POST',
+      token: aliceToken,
+      body: {
+        title: 'Weekly Veggies',
+        amount: 150,
+        category: 'Groceries',
+        receipt: tinyPng,
+        payerId: aliceId,
+        splitType: 'equal',
+        participantIds: [aliceId, bobId],
+      },
+    });
+    assert.equal(catExp.status, 201);
+    assert.equal(catExp.json.data.category, 'Groceries');
+    assert.equal(catExp.json.data.receipt, tinyPng);
+
+    // Charlie (uninvolved member) cannot settle Alice/Bob expense
+    const charlieSettle = await apiReq(baseUrl, `/expenses/${catExp.json.data.id}/settle`, {
+      method: 'PATCH',
+      token: charlieToken,
+    });
+    assert.equal(charlieSettle.status, 403);
+
+    const aliceSettleExp = await apiReq(baseUrl, `/expenses/${catExp.json.data.id}/settle`, {
+      method: 'PATCH',
+      token: aliceToken,
+    });
+    assert.equal(aliceSettleExp.status, 200);
+    assert.equal(aliceSettleExp.json.data.settled, true);
+
+    // Bill unpay with revertExpense removes linkedExpense document
+    const linkedExpId = billPay.json.data.linkedExpense;
+    const billUnpay = await apiReq(baseUrl, `/bills/${billId}/toggle-paid`, {
+      method: 'PATCH',
+      token: aliceToken,
+      body: { revertExpense: true },
+    });
+    assert.equal(billUnpay.status, 200);
+    assert.equal(billUnpay.json.data.status, 'due-soon');
+    assert.equal(billUnpay.json.data.linkedExpense, null);
+    const revertedExp = await Expense.findById(linkedExpId);
+    assert.equal(revertedExp?.status, 'deleted');
+
+    // Recurring monthly bill generates next cycle when paid
+    const recBillCreate = await apiReq(baseUrl, '/bills', {
+      method: 'POST',
+      token: aliceToken,
+      body: {
+        name: 'API Fiber Internet',
+        amount: 1100,
+        dueDate: '2026-05-01',
+        recurringFrequency: 'monthly',
+        payerId: aliceId,
+        participantIds: [aliceId, bobId, charlieId],
+      },
+    });
+    assert.equal(recBillCreate.status, 201);
+    const recBillPay = await apiReq(baseUrl, `/bills/${recBillCreate.json.data.id}/toggle-paid`, {
+      method: 'PATCH',
+      token: aliceToken,
+      body: { recordExpense: false },
+    });
+    assert.equal(recBillPay.status, 200);
+    const billsAfterPay = await apiReq(baseUrl, '/bills', { token: aliceToken });
+    const nextCycleBill = billsAfterPay.json.data.find(
+      (b) => b.name === 'API Fiber Internet' && b.status !== 'paid'
+    );
+    assert.ok(nextCycleBill, 'Paying a recurring bill must generate the next cycle bill');
+    assert.equal(nextCycleBill.recurringFrequency, 'monthly');
+
+    // Recurring expense preserves shares splitType and per-member weights
+    const recShares = await apiReq(baseUrl, '/recurring-expenses', {
+      method: 'POST',
+      token: aliceToken,
+      body: {
+        title: 'API Weighted Rent',
+        amount: 1000,
+        category: 'Rent',
+        frequency: 'monthly',
+        splitType: 'shares',
+        payerId: aliceId,
+        participantIds: [aliceId, bobId],
+        shares: [
+          { userId: aliceId, shares: 3 },
+          { userId: bobId, shares: 1 },
+        ],
+      },
+    });
+    assert.equal(recShares.status, 201);
+    const recSharesTrig = await apiReq(baseUrl, `/recurring-expenses/${recShares.json.data.id}/trigger`, {
+      method: 'POST',
+      token: aliceToken,
+    });
+    assert.equal(recSharesTrig.status, 201);
+    const aliceShareObj = recSharesTrig.json.data.expense.shares.find(
+      (s) => s.userId.toString() === aliceId
+    );
+    const bobShareObj = recSharesTrig.json.data.expense.shares.find(
+      (s) => s.userId.toString() === bobId
+    );
+    assert.equal(aliceShareObj.amount, 750);
+    assert.equal(bobShareObj.amount, 250);
+
+    // Chore edit + recurring round-robin rotation spawn on toggle
+    const rotChore = await apiReq(baseUrl, '/chores', {
+      method: 'POST',
+      token: aliceToken,
+      body: {
+        label: 'Clean Kitchen',
+        assigneeId: aliceId,
+        section: 'today',
+        dueDate: '2026-05-01',
+        frequency: 'weekly',
+        rotate: true,
+        rotationPool: [aliceId, bobId, charlieId],
+      },
+    });
+    assert.equal(rotChore.status, 201);
+    const rotChoreEdit = await apiReq(baseUrl, `/chores/${rotChore.json.data.id}`, {
+      method: 'PUT',
+      token: aliceToken,
+      body: { label: 'Clean Kitchen Deep' },
+    });
+    assert.equal(rotChoreEdit.status, 200);
+    assert.equal(rotChoreEdit.json.data.label, 'Clean Kitchen Deep');
+    const rotChoreToggle = await apiReq(baseUrl, `/chores/${rotChore.json.data.id}/toggle`, {
+      method: 'PATCH',
+      token: aliceToken,
+    });
+    assert.equal(rotChoreToggle.status, 200);
+    assert.equal(rotChoreToggle.json.data.done, true);
+    const choresList = await apiReq(baseUrl, '/chores', { token: aliceToken });
+    const nextChore = choresList.json.data.find(
+      (c) => c.label === 'Clean Kitchen Deep' && c.done === false
+    );
+    assert.ok(nextChore, 'Completing a rotating recurring chore must spawn the next instance');
+    assert.equal(nextChore.assigneeId.toString(), bobId);
+    assert.equal(nextChore.dueDate, '2026-05-08');
+
+    // Announcements: Pin, Poll Vote, & Delete
+    const annCreate = await apiReq(baseUrl, '/announcements', {
+      method: 'POST',
+      token: aliceToken,
+      body: {
+        text: 'Sunday cook menu poll',
+        pinned: true,
+        poll: { question: 'Dinner choice?', options: ['Paneer', 'Chole'] },
+      },
+    });
+    assert.equal(annCreate.status, 201);
+    assert.equal(annCreate.json.data.pinned, true);
+    assert.equal(annCreate.json.data.poll.options.length, 2);
+    const annId = annCreate.json.data.id;
+    const optId = annCreate.json.data.poll.options[0].id;
+
+    const bobVote = await apiReq(baseUrl, `/announcements/${annId}/vote`, {
+      method: 'POST',
+      token: bobToken,
+      body: { optionId: optId },
+    });
+    assert.equal(bobVote.status, 200);
+    assert.equal(bobVote.json.data.poll.options[0].votes.length, 1);
+
+    const unpinRes = await apiReq(baseUrl, `/announcements/${annId}/pin`, {
+      method: 'PATCH',
+      token: aliceToken,
+    });
+    assert.equal(unpinRes.status, 200);
+    assert.equal(unpinRes.json.data.pinned, false);
+
+    const charlieDelAnn = await apiReq(baseUrl, `/announcements/${annId}`, {
+      method: 'DELETE',
+      token: charlieToken,
+    });
+    assert.equal(charlieDelAnn.status, 403);
+
+    const aliceDelAnn = await apiReq(baseUrl, `/announcements/${annId}`, {
+      method: 'DELETE',
+      token: aliceToken,
+    });
+    assert.equal(aliceDelAnn.status, 200);
+
+    // Meals: Slot RSVP + Menu + Summary + Proportional Plate Split Expense
+    const aliceMeal = await apiReq(baseUrl, '/meals/slot', {
+      method: 'PUT',
+      token: aliceToken,
+      body: { date: '2026-05-10', mealType: 'dinner', status: 'in', guestCount: 1 },
+    });
+    assert.equal(aliceMeal.status, 200);
+    const bobMeal = await apiReq(baseUrl, '/meals/slot', {
+      method: 'PUT',
+      token: bobToken,
+      body: { date: '2026-05-10', mealType: 'dinner', status: 'in', guestCount: 0 },
+    });
+    assert.equal(bobMeal.status, 200);
+    const menuRes = await apiReq(baseUrl, '/meals/menu', {
+      method: 'PATCH',
+      token: aliceToken,
+      body: { date: '2026-05-10', mealType: 'dinner', menu: 'Dal Tadka & Rice', cookNote: 'Low oil' },
+    });
+    assert.equal(menuRes.status, 200);
+    assert.equal(menuRes.json.data.menu, 'Dal Tadka & Rice');
+
+    const mealSummaryRes = await apiReq(baseUrl, '/meals/summary?from=2026-05-10&to=2026-05-10', {
+      token: aliceToken,
+    });
+    assert.equal(mealSummaryRes.status, 200);
+    assert.equal(mealSummaryRes.json.data.totalPlates, 3);
+
+    const mealSplitRes = await apiReq(baseUrl, '/meals/split-expense', {
+      method: 'POST',
+      token: aliceToken,
+      body: {
+        amount: 300,
+        title: 'Cook Bill May 10',
+        payerId: aliceId,
+        from: '2026-05-10',
+        to: '2026-05-10',
+      },
+    });
+    assert.equal(mealSplitRes.status, 201);
+    const mealAliceShare = mealSplitRes.json.data.expense.shares.find(
+      (s) => s.userId.toString() === aliceId
+    );
+    const mealBobShare = mealSplitRes.json.data.expense.shares.find(
+      (s) => s.userId.toString() === bobId
+    );
+    assert.equal(mealAliceShare.amount, 200);
+    assert.equal(mealBobShare.amount, 100);
+
+    // Member Role Management & Zero-Admin Guard
+    const selfDemote = await apiReq(baseUrl, `/households/${houseId}/members/${aliceId}/role`, {
+      method: 'PATCH',
+      token: aliceToken,
+      body: { role: 'Member' },
+    });
+    assert.equal(selfDemote.status, 400);
+
+    const promoteBob = await apiReq(baseUrl, `/households/${houseId}/members/${bobId}/role`, {
+      method: 'PATCH',
+      token: aliceToken,
+      body: { role: 'Admin' },
+    });
+    assert.equal(promoteBob.status, 200);
+
+    const demoteBob = await apiReq(baseUrl, `/households/${houseId}/members/${bobId}/role`, {
+      method: 'PATCH',
+      token: aliceToken,
+      body: { role: 'Member' },
+    });
+    assert.equal(demoteBob.status, 200);
+
+    // Web Push VAPID public key + Profile upiId / notification preferences
+    const vapidRes = await apiReq(baseUrl, '/notifications/vapid-public-key', { token: aliceToken });
+    assert.equal(vapidRes.status, 200);
+    assert.ok(vapidRes.json.data.publicKey && typeof vapidRes.json.data.publicKey === 'string');
+
+    const profileUpd = await apiReq(baseUrl, '/auth/profile', {
+      method: 'PUT',
+      token: aliceToken,
+      body: { upiId: 'alice@okicici', notificationPreferences: { shopping: true, meal: false } },
+    });
+    assert.equal(profileUpd.status, 200);
+    assert.equal(profileUpd.json.data.upiId, 'alice@okicici');
+    assert.equal(profileUpd.json.data.notificationPreferences.meal, false);
 
     // 9. Self-Leave Household & Admin Succession
     // Alice (the sole Admin) leaves -> Bob or Charlie must automatically be promoted to Admin

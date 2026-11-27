@@ -15,12 +15,14 @@ export const getAll = catchAsync(async (req, res) => {
 
 export const create = catchAsync(async (req, res) => {
   const householdId = getHouseholdId(req);
-  const { title, description, amount, amountPaise, payerId, splitType, participantIds, shares } = req.body;
+  const { title, description, category, amount, amountPaise, payerId, splitType, participantIds, shares, receipt } =
+    req.body;
   const clientRequestId = req.headers['x-idempotency-key'] || req.body.clientRequestId;
 
   const expense = await expenseService.addExpense({
     title,
     description,
+    category,
     amount,
     amountPaise,
     payerId: payerId || req.user._id,
@@ -28,6 +30,7 @@ export const create = catchAsync(async (req, res) => {
     splitType,
     participantIds: participantIds || [],
     shares,
+    receipt: receipt || null,
     clientRequestId,
     householdId,
     emitSocket: req.emitSocket,

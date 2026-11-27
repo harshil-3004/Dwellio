@@ -13,6 +13,11 @@ const recurringExpenseSchema = new mongoose.Schema(
       required: [true, 'Title is required'],
       trim: true,
     },
+    category: {
+      type: String,
+      enum: ['Food', 'Groceries', 'Utilities', 'Rent', 'Household', 'Transport', 'Entertainment', 'Other'],
+      default: 'Other',
+    },
     amountPaise: {
       type: Number,
       required: [true, 'Amount in paise is required'],
@@ -31,9 +36,21 @@ const recurringExpenseSchema = new mongoose.Schema(
     ],
     splitType: {
       type: String,
-      enum: ['equal', 'custom', 'percentage'],
+      enum: ['equal', 'custom', 'exact', 'percentage', 'shares'],
       default: 'equal',
     },
+    shares: [
+      {
+        user: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: 'User',
+          required: true,
+        },
+        amountPaise: { type: Number, default: null },
+        percentage: { type: Number, default: null },
+        shares: { type: Number, default: null },
+      },
+    ],
     frequency: {
       type: String,
       enum: ['daily', 'weekly', 'monthly', 'yearly'],

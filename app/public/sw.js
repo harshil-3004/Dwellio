@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dwellio-v9';
+const CACHE_NAME = 'dwellio-v10';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -59,10 +59,10 @@ self.addEventListener('fetch', (event) => {
     url.search.includes('token=') ||
     url.pathname.includes('.hot-update.')
   ) {
-    return; // Pass through to network
+    return;
   }
 
-  // 2. HTML navigation requests
+  // 2. HTML navigation requests (network-first with offline app shell fallback)
   if (request.mode === 'navigate') {
     event.respondWith(
       (async () => {
@@ -86,13 +86,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Static production assets only
+  // 3. Static production assets (stale-while-revalidate)
   event.respondWith(
     caches.match(request).then((cachedResponse) => {
-      if (cachedResponse) {
-        return cachedResponse;
-      }
-      return fetch(request)
+      const networkFetch = fetch(request)
         .then((networkResponse) => {
           if (networkResponse && networkResponse.ok) {
             const clone = networkResponse.clone();
@@ -100,7 +97,9 @@ self.addEventListener('fetch', (event) => {
           }
           return networkResponse;
         })
-        .catch(() => cachedResponse || new Response('', { status: 503, statusText: 'Offline' }));
+        .catch(() => null);
+
+      return cachedResponse || networkFetch.then((res) => res || new Response('', { status: 503, statusText: 'Offline' }));
     })
   );
 });
@@ -131,9 +130,7 @@ self.addEventListener('push', (event) => {
     renotify: true,
   };
 
-  event.waitUntil(
-    self.registration.showNotification(data.title || 'Dwellio', options)
-  );
+  event.waitUntil(self.registration.showNotification(data.title || 'Dwellio', options));
 });
 
 self.addEventListener('notificationclick', (event) => {

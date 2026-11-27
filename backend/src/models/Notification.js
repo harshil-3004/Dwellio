@@ -14,7 +14,7 @@ const notificationSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ['expense', 'settlement', 'chore', 'shopping', 'bill', 'announcement'],
+      enum: ['expense', 'settlement', 'chore', 'shopping', 'bill', 'announcement', 'meal'],
       required: true,
     },
     title: {

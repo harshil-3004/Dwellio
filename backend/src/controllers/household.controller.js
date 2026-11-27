@@ -59,6 +59,18 @@ export const removeMember = catchAsync(async (req, res) => {
   res.status(200).json({ success: true, message: 'Member removed.' });
 });
 
+export const updateMemberRole = catchAsync(async (req, res) => {
+  const householdId = resolveAuthorizedHouseholdId(req);
+  const members = await householdService.updateMemberRole(
+    householdId,
+    req.params.userId,
+    req.body.role,
+    req.user._id,
+    req.emitSocket
+  );
+  res.status(200).json({ success: true, data: { members } });
+});
+
 export const getBalances = catchAsync(async (req, res) => {
   const householdId = resolveAuthorizedHouseholdId(req, { allowEmpty: true });
   if (!householdId) {
@@ -104,12 +116,14 @@ export const getSettlementPlan = catchAsync(async (req, res) => {
 
 export const executeSmartSettle = catchAsync(async (req, res) => {
   const householdId = resolveAuthorizedHouseholdId(req);
+  const batchClientRequestId = req.headers['x-idempotency-key'] || req.body.clientRequestId || null;
   const settlements = await executeSmartSettlementPlan({
     householdId,
     createdById: req.user._id,
     transactions: req.body.transactions,
     paymentMethod: req.body.paymentMethod || 'UPI',
     note: req.body.note || 'Smart settlement plan',
+    batchClientRequestId,
     emitSocket: req.emitSocket,
   });
   res.status(201).json({ success: true, data: settlements });
