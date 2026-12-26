@@ -5,6 +5,7 @@ import AppError from '../utils/AppError.js';
 import { createActivity } from './activity.service.js';
 import { fanOutNotification } from './notification.service.js';
 import { addExpense, deleteExpense } from './expense.service.js';
+import { advanceDateByFrequency, normalizeAnchorDay } from '../utils/dateRollover.js';
 
 const BILL_POPULATE = [
   { path: 'payer', select: 'name color avatar' },
@@ -30,14 +31,14 @@ function computeDueMeta(dueDate, fallbackDaysLeft = 0) {
   return { parsedDueDate, computedDays, formattedDue };
 }
 
-function advanceBillDueDate(dueDate, frequency) {
+function advanceBillDueDate(dueDate, frequency, anchorDay = null) {
   const base = dueDate ? new Date(dueDate) : new Date();
-  const next = new Date(base);
-  if (frequency === 'weekly') next.setDate(next.getDate() + 7);
-  else if (frequency === 'quarterly') next.setMonth(next.getMonth() + 3);
-  else if (frequency === 'yearly') next.setFullYear(next.getFullYear() + 1);
-  else next.setMonth(next.getMonth() + 1);
-  return next.toISOString().split('T')[0];
+  const resolvedAnchor = normalizeAnchorDay(anchorDay, base);
+  const next = advanceDateByFrequency(base, frequency, { anchorDay: resolvedAnchor });
+  return {
+    dueDateStr: next.toISOString().split('T')[0],
+    anchorDay: resolvedAnchor,
+  };
 }
 
 function statusFromDays(daysLeft) {
@@ -71,6 +72,7 @@ export async function addBill({
   participantIds,
   icon,
   recurringFrequency = 'none',
+  anchorDay = null,
   householdId,
   actorId,
   emitSocket,
@@ -112,6 +114,9 @@ export async function addBill({
   }
 
   const cleanFrequency = BILL_FREQUENCIES.includes(recurringFrequency) ? recurringFrequency : 'none';
+  const resolvedAnchorDay = parsedDueDate
+    ? normalizeAnchorDay(anchorDay, parsedDueDate)
+    : anchorDay || null;
 
   const bill = await Bill.create({
     name: name.trim(),
@@ -125,6 +130,7 @@ export async function addBill({
     participants: rawParticipants,
     icon: icon || 'Zap',
     recurringFrequency: cleanFrequency,
+    anchorDay: resolvedAnchorDay,
     household: householdId,
   });
 
@@ -215,6 +221,7 @@ export async function updateBill(billId, householdId, rawUpdates, emitSocket) {
     const { parsedDueDate, computedDays, formattedDue } = computeDueMeta(rawUpdates.dueDate, existing.daysLeft);
     if (parsedDueDate) {
       existing.dueDate = parsedDueDate;
+      existing.anchorDay = parsedDueDate.getUTCDate();
       existing.daysLeft = computedDays;
       existing.due = typeof rawUpdates.due === 'string' && rawUpdates.due.trim() ? rawUpdates.due.trim() : formattedDue;
       if (existing.status !== 'paid') {
@@ -332,7 +339,11 @@ export async function toggleBillPaid(billId, userId, householdId, emitSocket, op
   let nextBill = null;
   if (!wasPaid && bill.recurringFrequency && bill.recurringFrequency !== 'none' && !bill.nextCycleCreated) {
     bill.nextCycleCreated = true;
-    const nextDueStr = advanceBillDueDate(bill.dueDate, bill.recurringFrequency);
+    const { dueDateStr: nextDueStr, anchorDay: nextAnchorDay } = advanceBillDueDate(
+      bill.dueDate,
+      bill.recurringFrequency,
+      bill.anchorDay
+    );
     nextBill = await addBill({
       name: bill.name,
       amount: bill.amount,
@@ -341,6 +352,7 @@ export async function toggleBillPaid(billId, userId, householdId, emitSocket, op
       participantIds: (bill.participants || []).map((p) => p.toString()),
       icon: bill.icon,
       recurringFrequency: bill.recurringFrequency,
+      anchorDay: nextAnchorDay,
       householdId,
       actorId: userId,
       emitSocket,
@@ -440,7 +452,7 @@ export async function processBillDueReminders(emitSocket = null) {
 
 function formatBillForFrontend(doc) {
   const json = doc.toJSON();
-  json.payer = doc.payer?.name || 'Unknown';
+  json.payer = doc.payer?.name || 'Former Member';
   json.payerId = doc.payer?._id || doc.payer;
   json.createdById = doc.createdBy?._id || doc.createdBy || null;
   json.participants = (doc.participants || []).map((p) => (typeof p === 'object' ? p.name : p));

@@ -389,6 +389,35 @@ export function HouseholdProvider({ children }) {
       scheduleLedgerRefresh();
     };
 
+    const handleExpenseDisputed = (updatedExp) => {
+      setExpenses((prev) => prev.map((e) => (e.id === updatedExp.id ? updatedExp : e)));
+      window.dispatchEvent(new CustomEvent('dwellio:expense-disputed', { detail: updatedExp }));
+    };
+
+    const handleExpenseCommentCreated = (comment) => {
+      setExpenses((prev) =>
+        prev.map((e) =>
+          e.id === comment.expenseId ? { ...e, commentCount: (e.commentCount || 0) + 1 } : e
+        )
+      );
+      window.dispatchEvent(new CustomEvent('dwellio:expense-comment-created', { detail: comment }));
+    };
+
+    const handleExpenseCommentUpdated = (comment) => {
+      window.dispatchEvent(new CustomEvent('dwellio:expense-comment-updated', { detail: comment }));
+    };
+
+    const handleExpenseCommentDeleted = (payload) => {
+      setExpenses((prev) =>
+        prev.map((e) =>
+          e.id === payload.expenseId
+            ? { ...e, commentCount: Math.max(0, (e.commentCount || 1) - 1) }
+            : e
+        )
+      );
+      window.dispatchEvent(new CustomEvent('dwellio:expense-comment-deleted', { detail: payload }));
+    };
+
     const handleSettlementCreated = (newSt) => {
       setSettlements((prev) => [newSt, ...prev.filter((s) => s.id !== newSt.id)]);
       scheduleLedgerRefresh();
@@ -551,6 +580,10 @@ export function HouseholdProvider({ children }) {
     socket.on('expense:updated', handleExpenseUpdated);
     socket.on('expense:deleted', handleExpenseDeleted);
     socket.on('expense:settled', handleExpenseSettled);
+    socket.on('expense:disputed', handleExpenseDisputed);
+    socket.on('expense:comment_created', handleExpenseCommentCreated);
+    socket.on('expense:comment_updated', handleExpenseCommentUpdated);
+    socket.on('expense:comment_deleted', handleExpenseCommentDeleted);
     socket.on('settlement:created', handleSettlementCreated);
     socket.on('settlement:deleted', handleSettlementDeleted);
     socket.on('balance:updated', handleBalanceUpdated);
@@ -582,6 +615,10 @@ export function HouseholdProvider({ children }) {
       socket.off('expense:updated', handleExpenseUpdated);
       socket.off('expense:deleted', handleExpenseDeleted);
       socket.off('expense:settled', handleExpenseSettled);
+      socket.off('expense:disputed', handleExpenseDisputed);
+      socket.off('expense:comment_created', handleExpenseCommentCreated);
+      socket.off('expense:comment_updated', handleExpenseCommentUpdated);
+      socket.off('expense:comment_deleted', handleExpenseCommentDeleted);
       socket.off('settlement:created', handleSettlementCreated);
       socket.off('settlement:deleted', handleSettlementDeleted);
       socket.off('balance:updated', handleBalanceUpdated);
@@ -652,6 +689,43 @@ export function HouseholdProvider({ children }) {
     },
     [scheduleLedgerRefresh]
   );
+
+  const fetchFilteredExpenses = useCallback(async (params = {}) => {
+    const qs = new URLSearchParams({ paginated: '1' });
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '' && v !== 'All') {
+        qs.set(k, String(v));
+      }
+    });
+    return api.get(`/expenses?${qs.toString()}`);
+  }, []);
+
+  const toggleExpenseDispute = useCallback(async (expenseId, disputed, reason = '') => {
+    const updated = await api.patch(`/expenses/${expenseId}/dispute`, { disputed, reason });
+    setExpenses((prev) => prev.map((e) => (e.id === expenseId ? updated : e)));
+    return updated;
+  }, []);
+
+  const fetchExpenseComments = useCallback(async (expenseId) => {
+    return api.get(`/expenses/${expenseId}/comments`);
+  }, []);
+
+  const addExpenseComment = useCallback(async (expenseId, body) => {
+    const comment = await api.post(`/expenses/${expenseId}/comments`, { body });
+    return comment;
+  }, []);
+
+  const updateExpenseComment = useCallback(async (expenseId, commentId, body) => {
+    return api.put(`/expenses/${expenseId}/comments/${commentId}`, { body });
+  }, []);
+
+  const deleteExpenseComment = useCallback(async (expenseId, commentId) => {
+    return api.delete(`/expenses/${expenseId}/comments/${commentId}`);
+  }, []);
+
+  const explainBalance = useCallback(async (counterpartyId) => {
+    return api.get(`/households/current/balances/explain?counterpartyId=${encodeURIComponent(counterpartyId)}`);
+  }, []);
 
   // ─── RECURRING EXPENSES ────────────────────────────────
   const addRecurringExpense = useCallback(async (payload) => {
@@ -1067,6 +1141,13 @@ export function HouseholdProvider({ children }) {
         addExpense,
         updateExpense,
         deleteExpense,
+        fetchFilteredExpenses,
+        toggleExpenseDispute,
+        fetchExpenseComments,
+        addExpenseComment,
+        updateExpenseComment,
+        deleteExpenseComment,
+        explainBalance,
         addRecurringExpense,
         toggleRecurringExpense,
         triggerRecurringExpense,

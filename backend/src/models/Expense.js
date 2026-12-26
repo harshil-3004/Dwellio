@@ -15,7 +15,7 @@ const expenseSchema = new mongoose.Schema(
     },
     category: {
       type: String,
-      enum: ['Food', 'Groceries', 'Utilities', 'Rent', 'Household', 'Transport', 'Entertainment', 'Other'],
+      enum: ['Rent', 'Groceries', 'Utilities', 'Internet', 'Food', 'Household', 'Transport', 'Other'],
       default: 'Other',
     },
     amountPaise: {
@@ -62,6 +62,34 @@ const expenseSchema = new mongoose.Schema(
     ],
     receipt: {
       type: String,
+      default: null,
+    },
+    disputed: {
+      type: Boolean,
+      default: false,
+    },
+    disputedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    disputedAt: {
+      type: Date,
+      default: null,
+    },
+    disputeReason: {
+      type: String,
+      trim: true,
+      maxlength: [300, 'Dispute reason cannot exceed 300 characters'],
+      default: '',
+    },
+    resolvedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    resolvedAt: {
+      type: Date,
       default: null,
     },
     status: {

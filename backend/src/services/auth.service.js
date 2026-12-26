@@ -8,6 +8,14 @@ import AppError from '../utils/AppError.js';
 import env from '../config/env.js';
 import { leaveUserHouseholdRoom } from '../socket/index.js';
 import { isEmailConfigured, sendPasswordResetEmail } from './email.service.js';
+import { getHouseholdDebtGraph } from './balance.service.js';
+
+function formatRupees(paise) {
+  return `₹${(Math.abs(paise) / 100).toLocaleString('en-IN', {
+    minimumFractionDigits: Math.abs(paise) % 100 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
 
 /**
  * Register a new user.
@@ -26,7 +34,7 @@ export async function register({ name, email, password, avatar }) {
     avatar: avatar || null,
   });
 
-  const token = signToken(user._id);
+  const token = signToken(user);
   const userData = user.toJSON();
 
   return { token, user: userData };
@@ -42,7 +50,7 @@ export async function login({ email, password }) {
 
   const normalizedEmail = email.trim().toLowerCase();
   const user = await User.findOne({ email: normalizedEmail }).select('+password');
-  if (!user) {
+  if (!user || user.isDeleted) {
     throw new AppError('Invalid email or password.', 401);
   }
 
@@ -51,7 +59,7 @@ export async function login({ email, password }) {
     throw new AppError('Invalid email or password.', 401);
   }
 
-  const token = signToken(user._id);
+  const token = signToken(user);
   const userData = user.toJSON();
 
   return { token, user: userData };
@@ -158,9 +166,13 @@ export async function changePassword(userId, { currentPassword, newPassword }) {
   }
 
   user.password = newPassword;
+  user.passwordChangedAt = new Date();
+  user.tokenVersion = (user.tokenVersion || 0) + 1;
   await user.save();
 
-  return { updated: true };
+  // Issue a fresh token so the current session stays signed in while all older tokens are invalidated
+  const token = signToken(user);
+  return { updated: true, token };
 }
 
 /**
@@ -173,7 +185,7 @@ export async function forgotPassword({ email }) {
   }
 
   const normalizedEmail = email.trim().toLowerCase();
-  const user = await User.findOne({ email: normalizedEmail });
+  const user = await User.findOne({ email: normalizedEmail, isDeleted: { $ne: true } });
 
   const emailConfigured = isEmailConfigured();
 
@@ -223,20 +235,24 @@ export async function resetPassword({ token, newPassword }) {
     resetPasswordExpires: { $gt: new Date() },
   }).select('+password +resetPasswordToken +resetPasswordExpires');
 
-  if (!user) {
+  if (!user || user.isDeleted) {
     throw new AppError('Reset token is invalid or has expired.', 400);
   }
 
   user.password = newPassword;
   user.resetPasswordToken = null;
   user.resetPasswordExpires = null;
+  user.passwordChangedAt = new Date();
+  user.tokenVersion = (user.tokenVersion || 0) + 1;
   await user.save();
 
   return { reset: true };
 }
 
 /**
- * Delete authenticated user account cleanly.
+ * Soft-delete authenticated user account cleanly.
+ * Blocked while the user has an unsettled household balance.
+ * Preserves the user's display name for historical ledger/activity readability while anonymising PII.
  */
 export async function deleteAccount(userId, { password }, emitSocket) {
   if (typeof password !== 'string' || !password) {
@@ -244,7 +260,7 @@ export async function deleteAccount(userId, { password }, emitSocket) {
   }
 
   const user = await User.findById(userId).select('+password');
-  if (!user) {
+  if (!user || user.isDeleted) {
     throw new AppError('User not found.', 404);
   }
 
@@ -255,6 +271,17 @@ export async function deleteAccount(userId, { password }, emitSocket) {
 
   const householdId = user.household;
   if (householdId) {
+    // Block deletion while user has any non-zero net balance in the household
+    const { memberNetBalances } = await getHouseholdDebtGraph(householdId);
+    const netPaise = memberNetBalances.get(userId.toString()) || 0;
+    if (netPaise !== 0) {
+      const direction = netPaise < 0 ? 'you owe flatmates' : 'you are owed by flatmates';
+      throw new AppError(
+        `Cannot delete your account while you have an unsettled balance of ${formatRupees(netPaise)} (${direction}). Please settle all balances first.`,
+        400
+      );
+    }
+
     const household = await Household.findById(householdId);
     if (household) {
       household.members = household.members.filter((m) => !m.equals(userId));
@@ -273,10 +300,14 @@ export async function deleteAccount(userId, { password }, emitSocket) {
 
       leaveUserHouseholdRoom(userId, householdId);
       if (emitSocket) {
+        const updatedHousehold = await Household.findById(householdId).populate(
+          'members',
+          'name email role color avatar joined upiId'
+        );
         emitSocket(
           householdId.toString(),
           'household:member_removed',
-          { userId: userId.toString(), userName: user.name },
+          { userId: userId.toString(), userName: user.name, members: updatedHousehold?.toJSON()?.members || [] },
           { room: true }
         );
       }
@@ -285,16 +316,32 @@ export async function deleteAccount(userId, { password }, emitSocket) {
 
   await Notification.deleteMany({ recipient: userId });
   await PushSubscription.deleteMany({ user: userId });
-  await User.findByIdAndDelete(userId);
+
+  // Soft-delete: keep display name for ledger/activity history, anonymise email & credentials
+  user.email = `deleted_${user._id}@deleted.dwellio.local`;
+  user.password = crypto.randomBytes(32).toString('hex');
+  user.avatar = null;
+  user.upiId = '';
+  user.household = null;
+  user.role = 'Member';
+  user.resetPasswordToken = null;
+  user.resetPasswordExpires = null;
+  user.passwordChangedAt = new Date();
+  user.tokenVersion = (user.tokenVersion || 0) + 1;
+  user.isDeleted = true;
+  user.deletedAt = new Date();
+  await user.save();
 
   return { deleted: true };
 }
 
 /**
- * Sign a JWT token for a user.
+ * Sign a JWT token for a user, embedding tokenVersion for immediate revocation on password changes.
  */
-function signToken(userId) {
-  return jwt.sign({ id: userId }, env.JWT_SECRET, {
+function signToken(user) {
+  const userId = user._id || user.id || user;
+  const tv = typeof user === 'object' && user !== null ? user.tokenVersion || 0 : 0;
+  return jwt.sign({ id: userId, tv }, env.JWT_SECRET, {
     expiresIn: env.JWT_EXPIRES_IN,
   });
 }

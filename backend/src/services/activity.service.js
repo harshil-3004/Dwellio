@@ -25,7 +25,7 @@ export async function getHouseholdActivity(householdId, { limit = 20, skip = 0 }
   return activities.map((a) => {
     const json = a.toJSON();
     // Map to frontend's expected shape
-    json.avatar = a.actor?.name || 'Unknown';
+    json.avatar = a.actor?.name || 'Former Member';
     json.time = formatRelativeTime(a.createdAt);
     return json;
   });

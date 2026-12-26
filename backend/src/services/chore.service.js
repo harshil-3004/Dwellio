@@ -367,7 +367,7 @@ function formatChoreForFrontend(doc) {
   const json = doc.toJSON();
   json.assignee = doc.assignee?.name || 'Unassigned';
   json.assigneeId = doc.assignee?._id || doc.assignee;
-  json.creator = doc.creator?.name || 'Unknown';
+  json.creator = doc.creator?.name || 'Former Member';
   json.creatorId = doc.creator?._id || doc.creator;
   json.completedBy = doc.completedBy?.name || null;
   json.completedById = doc.completedBy?._id || doc.completedBy || null;

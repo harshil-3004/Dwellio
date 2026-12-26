@@ -1,6 +1,7 @@
 import catchAsync from '../utils/catchAsync.js';
 import AppError from '../utils/AppError.js';
 import * as expenseService from '../services/expense.service.js';
+import * as expenseCommentService from '../services/expenseComment.service.js';
 
 const getHouseholdId = (req) => {
   const id = req.user.household;
@@ -9,8 +10,19 @@ const getHouseholdId = (req) => {
 };
 
 export const getAll = catchAsync(async (req, res) => {
-  const expenses = await expenseService.getExpenses(getHouseholdId(req));
-  res.status(200).json({ success: true, data: expenses });
+  const { from, to, category, payerId, participantId, q, page, limit, paginated } = req.query;
+  const result = await expenseService.getExpenses(getHouseholdId(req), {
+    from,
+    to,
+    category,
+    payerId,
+    participantId,
+    q,
+    page,
+    limit,
+    paginated: paginated === '1' || paginated === 'true',
+  });
+  res.status(200).json({ success: true, data: result });
 });
 
 export const create = catchAsync(async (req, res) => {
@@ -54,7 +66,53 @@ export const remove = catchAsync(async (req, res) => {
   res.status(200).json({ success: true, message: 'Expense deleted.' });
 });
 
-export const settle = catchAsync(async (req, res) => {
-  const expense = await expenseService.settleExpense(req.params.id, req.user._id, getHouseholdId(req), req.emitSocket);
+export const toggleDispute = catchAsync(async (req, res) => {
+  const expense = await expenseService.toggleExpenseDispute({
+    expenseId: req.params.id,
+    householdId: getHouseholdId(req),
+    userId: req.user._id,
+    disputed: Boolean(req.body.disputed),
+    reason: req.body.reason || '',
+    emitSocket: req.emitSocket,
+  });
   res.status(200).json({ success: true, data: expense });
+});
+
+export const getComments = catchAsync(async (req, res) => {
+  const comments = await expenseCommentService.getExpenseComments(req.params.id, getHouseholdId(req));
+  res.status(200).json({ success: true, data: comments });
+});
+
+export const addComment = catchAsync(async (req, res) => {
+  const comment = await expenseCommentService.addExpenseComment({
+    expenseId: req.params.id,
+    householdId: getHouseholdId(req),
+    authorId: req.user._id,
+    body: req.body.body,
+    emitSocket: req.emitSocket,
+  });
+  res.status(201).json({ success: true, data: comment });
+});
+
+export const updateComment = catchAsync(async (req, res) => {
+  const comment = await expenseCommentService.updateExpenseComment({
+    expenseId: req.params.id,
+    commentId: req.params.commentId,
+    householdId: getHouseholdId(req),
+    userId: req.user._id,
+    body: req.body.body,
+    emitSocket: req.emitSocket,
+  });
+  res.status(200).json({ success: true, data: comment });
+});
+
+export const deleteComment = catchAsync(async (req, res) => {
+  await expenseCommentService.deleteExpenseComment({
+    expenseId: req.params.id,
+    commentId: req.params.commentId,
+    householdId: getHouseholdId(req),
+    userId: req.user._id,
+    emitSocket: req.emitSocket,
+  });
+  res.status(200).json({ success: true, message: 'Comment deleted.' });
 });

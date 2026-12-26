@@ -35,7 +35,12 @@ async function apiReq(baseUrl, path, { method = 'GET', token = null, body = null
 }
 
 async function cleanupTestData() {
-  const testUsers = await User.find({ email: /@api-test\.dwellio\.dev$/ }).select('_id');
+  const testUsers = await User.find({
+    $or: [
+      { email: /@api-test\.dwellio\.dev$/ },
+      { isDeleted: true, name: /^(Alice Admin|Bob Member|Charlie Member|Eve Outsider)$/ },
+    ],
+  }).select('_id');
   const testUserIds = testUsers.map((u) => u._id);
   const testHouseholds = await Household.find({ name: /^API Test / }).select('_id');
   const testHouseholdIds = testHouseholds.map((h) => h._id);
@@ -118,7 +123,7 @@ test('End-to-End API Audit Suite: Auth, IDOR Security, CRUD, Splits, Settlements
       method: 'POST',
       body: { name: 'Charlie Member', email: 'charlie@api-test.dwellio.dev', password: 'Password123' },
     });
-    const charlieToken = regCharlie.json.data.token;
+    let charlieToken = regCharlie.json.data.token;
     const charlieId = regCharlie.json.data.user.id;
 
     const regEve = await apiReq(baseUrl, '/auth/register', {
@@ -143,14 +148,24 @@ test('End-to-End API Audit Suite: Auth, IDOR Security, CRUD, Splits, Settlements
       body: { currentPassword: 'Password123', newPassword: 'NewPassword456' },
     });
     assert.equal(pwdRes.status, 200);
+    assert.ok(pwdRes.json.data.token, 'Password change must return a fresh token');
+
+    // Old token must be invalidated immediately after password change
+    const oldCharlieMe = await apiReq(baseUrl, '/auth/me', { token: charlieToken });
+    assert.equal(oldCharlieMe.status, 401);
+
+    // Fresh token from changePassword response must still work
+    const newCharlieMe = await apiReq(baseUrl, '/auth/me', { token: pwdRes.json.data.token });
+    assert.equal(newCharlieMe.status, 200);
 
     const reLoginCharlie = await apiReq(baseUrl, '/auth/login', {
       method: 'POST',
       body: { email: 'charlie@api-test.dwellio.dev', password: 'NewPassword456' },
     });
     assert.equal(reLoginCharlie.status, 200);
+    const charlieAfterPwdToken = reLoginCharlie.json.data.token;
 
-    // Password reset token flow
+    // Password reset token flow also invalidates previous tokens
     const rawResetToken = crypto.randomBytes(16).toString('hex');
     const hashedResetToken = crypto.createHash('sha256').update(rawResetToken).digest('hex');
     await User.findByIdAndUpdate(charlieId, {
@@ -162,6 +177,17 @@ test('End-to-End API Audit Suite: Auth, IDOR Security, CRUD, Splits, Settlements
       body: { token: rawResetToken, newPassword: 'ResetPassword789' },
     });
     assert.equal(resetRes.status, 200);
+
+    const postResetOldTokenMe = await apiReq(baseUrl, '/auth/me', { token: charlieAfterPwdToken });
+    assert.equal(postResetOldTokenMe.status, 401);
+
+    // Re-authenticate Charlie with the new password after reset
+    const postResetLoginCharlie = await apiReq(baseUrl, '/auth/login', {
+      method: 'POST',
+      body: { email: 'charlie@api-test.dwellio.dev', password: 'ResetPassword789' },
+    });
+    assert.equal(postResetLoginCharlie.status, 200);
+    charlieToken = postResetLoginCharlie.json.data.token;
 
     // 4. Household Creation & Join (by inviteCode and uppercase/lowercase inviteToken)
     const createHouse = await apiReq(baseUrl, '/households', {
@@ -407,19 +433,85 @@ test('End-to-End API Audit Suite: Auth, IDOR Security, CRUD, Splits, Settlements
     assert.equal(catExp.json.data.category, 'Groceries');
     assert.equal(catExp.json.data.receipt, tinyPng);
 
-    // Charlie (uninvolved member) cannot settle Alice/Bob expense
-    const charlieSettle = await apiReq(baseUrl, `/expenses/${catExp.json.data.id}/settle`, {
-      method: 'PATCH',
-      token: charlieToken,
-    });
-    assert.equal(charlieSettle.status, 403);
-
-    const aliceSettleExp = await apiReq(baseUrl, `/expenses/${catExp.json.data.id}/settle`, {
+    // Charlie (uninvolved member) cannot call removed PATCH /expenses/:id/settle route
+    const settleRouteRemoved = await apiReq(baseUrl, `/expenses/${catExp.json.data.id}/settle`, {
       method: 'PATCH',
       token: aliceToken,
     });
-    assert.equal(aliceSettleExp.status, 200);
-    assert.equal(aliceSettleExp.json.data.settled, true);
+    assert.equal(settleRouteRemoved.status, 404);
+
+    // Legacy settled: true expenses in DB are still ignored by balance calculations
+    const balWithCatExp = await apiReq(baseUrl, '/households/current/balances', { token: aliceToken });
+    assert.equal(balWithCatExp.status, 200);
+    assert.equal(balWithCatExp.json.data.netBalance, 2675);
+    await Expense.findByIdAndUpdate(catExp.json.data.id, { settled: true });
+    const balWithLegacySettled = await apiReq(baseUrl, '/households/current/balances', { token: aliceToken });
+    assert.equal(balWithLegacySettled.status, 200);
+    assert.equal(balWithLegacySettled.json.data.netBalance, 2600);
+
+    // Phase 1: Settlement authorization & smart settle non-admin scoping
+    const authExp = await apiReq(baseUrl, '/expenses', {
+      method: 'POST',
+      token: aliceToken,
+      body: {
+        title: 'Auth Check Expense',
+        amount: 200,
+        payerId: aliceId,
+        splitType: 'equal',
+        participantIds: [aliceId, bobId],
+      },
+    });
+    assert.equal(authExp.status, 201);
+
+    // Charlie (uninvolved non-admin) MUST NOT record a settlement between Bob and Alice
+    const thirdPartySettle = await apiReq(baseUrl, '/settlements', {
+      method: 'POST',
+      token: charlieToken,
+      body: { fromId: bobId, toId: aliceId, amountPaise: 5000, paymentMethod: 'UPI' },
+    });
+    assert.equal(thirdPartySettle.status, 403);
+
+    // Charlie MUST NOT execute a smart settlement transaction between Bob and Alice
+    const thirdPartySmart = await apiReq(baseUrl, '/households/current/smart-settle', {
+      method: 'POST',
+      token: charlieToken,
+      body: {
+        transactions: [{ from: { id: bobId }, to: { id: aliceId }, amountPaise: 5000 }],
+      },
+    });
+    assert.equal(thirdPartySmart.status, 403);
+
+    // Leaving, removing, and deleting account MUST be blocked while balance != 0
+    const bobLeaveBlocked = await apiReq(baseUrl, `/households/${houseId}/members/${bobId}`, {
+      method: 'DELETE',
+      token: bobToken,
+    });
+    assert.equal(bobLeaveBlocked.status, 400);
+    assert.match(bobLeaveBlocked.json.error.message, /unsettled balance/i);
+
+    const adminRemoveBlocked = await apiReq(baseUrl, `/households/${houseId}/members/${bobId}`, {
+      method: 'DELETE',
+      token: aliceToken,
+    });
+    assert.equal(adminRemoveBlocked.status, 400);
+
+    const deleteAccBlocked = await apiReq(baseUrl, '/auth/account', {
+      method: 'DELETE',
+      token: bobToken,
+      body: { password: 'Password123' },
+    });
+    assert.equal(deleteAccBlocked.status, 400);
+    assert.match(deleteAccBlocked.json.error.message, /unsettled balance/i);
+
+    // Bob (involved payer) CAN execute his own smart settle transaction to bring balance to 0
+    const bobSmartSelf = await apiReq(baseUrl, '/households/current/smart-settle', {
+      method: 'POST',
+      token: bobToken,
+      body: {
+        transactions: [{ from: { id: bobId }, to: { id: aliceId }, amountPaise: 10000 }],
+      },
+    });
+    assert.equal(bobSmartSelf.status, 201);
 
     // Bill unpay with revertExpense removes linkedExpense document
     const linkedExpId = billPay.json.data.linkedExpense;
@@ -434,14 +526,14 @@ test('End-to-End API Audit Suite: Auth, IDOR Security, CRUD, Splits, Settlements
     const revertedExp = await Expense.findById(linkedExpId);
     assert.equal(revertedExp?.status, 'deleted');
 
-    // Recurring monthly bill generates next cycle when paid
+    // Recurring monthly bill anchored to Jan 31 rolls over Feb 28 -> Mar 31 when paid
     const recBillCreate = await apiReq(baseUrl, '/bills', {
       method: 'POST',
       token: aliceToken,
       body: {
         name: 'API Fiber Internet',
         amount: 1100,
-        dueDate: '2026-05-01',
+        dueDate: '2026-01-31',
         recurringFrequency: 'monthly',
         payerId: aliceId,
         participantIds: [aliceId, bobId, charlieId],
@@ -460,8 +552,31 @@ test('End-to-End API Audit Suite: Auth, IDOR Security, CRUD, Splits, Settlements
     );
     assert.ok(nextCycleBill, 'Paying a recurring bill must generate the next cycle bill');
     assert.equal(nextCycleBill.recurringFrequency, 'monthly');
+    assert.equal(new Date(nextCycleBill.dueDate).toISOString().split('T')[0], '2026-02-28');
+    const recBillPay2 = await apiReq(baseUrl, `/bills/${nextCycleBill.id}/toggle-paid`, {
+      method: 'PATCH',
+      token: aliceToken,
+      body: { recordExpense: false },
+    });
+    assert.equal(recBillPay2.status, 200);
+    assert.equal(new Date(recBillPay2.json.data.nextBill.dueDate).toISOString().split('T')[0], '2026-03-31');
 
-    // Recurring expense preserves shares splitType and per-member weights
+    // Recurring expense rejects non-equal split without shares
+    const badRec = await apiReq(baseUrl, '/recurring-expenses', {
+      method: 'POST',
+      token: aliceToken,
+      body: {
+        title: 'Bad Weighted Rent',
+        amount: 1000,
+        frequency: 'monthly',
+        splitType: 'percentage',
+        payerId: aliceId,
+        participantIds: [aliceId, bobId],
+      },
+    });
+    assert.equal(badRec.status, 400);
+
+    // Recurring expense preserves shares splitType, per-member weights, and Jan 31 -> Feb 28 -> Mar 31 rollover
     const recShares = await apiReq(baseUrl, '/recurring-expenses', {
       method: 'POST',
       token: aliceToken,
@@ -470,6 +585,7 @@ test('End-to-End API Audit Suite: Auth, IDOR Security, CRUD, Splits, Settlements
         amount: 1000,
         category: 'Rent',
         frequency: 'monthly',
+        nextDueDate: '2026-01-31T00:00:00.000Z',
         splitType: 'shares',
         payerId: aliceId,
         participantIds: [aliceId, bobId],
@@ -485,6 +601,13 @@ test('End-to-End API Audit Suite: Auth, IDOR Security, CRUD, Splits, Settlements
       token: aliceToken,
     });
     assert.equal(recSharesTrig.status, 201);
+    assert.equal(recSharesTrig.json.data.recurring.nextDueDate.split('T')[0], '2026-02-28');
+    const recSharesTrig2 = await apiReq(baseUrl, `/recurring-expenses/${recShares.json.data.id}/trigger`, {
+      method: 'POST',
+      token: aliceToken,
+    });
+    assert.equal(recSharesTrig2.status, 201);
+    assert.equal(recSharesTrig2.json.data.recurring.nextDueDate.split('T')[0], '2026-03-31');
     const aliceShareObj = recSharesTrig.json.data.expense.shares.find(
       (s) => s.userId.toString() === aliceId
     );
@@ -493,6 +616,16 @@ test('End-to-End API Audit Suite: Auth, IDOR Security, CRUD, Splits, Settlements
     );
     assert.equal(aliceShareObj.amount, 750);
     assert.equal(bobShareObj.amount, 250);
+
+    // Clean up both weighted rent expenses before the leave/delete balance checks below
+    await apiReq(baseUrl, `/expenses/${recSharesTrig.json.data.expense.id}`, {
+      method: 'DELETE',
+      token: aliceToken,
+    });
+    await apiReq(baseUrl, `/expenses/${recSharesTrig2.json.data.expense.id}`, {
+      method: 'DELETE',
+      token: aliceToken,
+    });
 
     // Chore edit + recurring round-robin rotation spawn on toggle
     const rotChore = await apiReq(baseUrl, '/chores', {
@@ -657,7 +790,17 @@ test('End-to-End API Audit Suite: Auth, IDOR Security, CRUD, Splits, Settlements
     assert.equal(profileUpd.json.data.upiId, 'alice@okicici');
     assert.equal(profileUpd.json.data.notificationPreferences.meal, false);
 
-    // 9. Self-Leave Household & Admin Succession
+    // Clean up recurring and meal-split test expenses so balances return to 0 for leave/delete tests
+    await apiReq(baseUrl, `/expenses/${recTrigger.json.data.expense.id}`, {
+      method: 'DELETE',
+      token: aliceToken,
+    });
+    await apiReq(baseUrl, `/expenses/${mealSplitRes.json.data.expense.id}`, {
+      method: 'DELETE',
+      token: aliceToken,
+    });
+
+    // 9. Self-Leave Household & Admin Succession (now that balances are settled to 0)
     // Alice (the sole Admin) leaves -> Bob or Charlie must automatically be promoted to Admin
     const aliceLeave = await apiReq(baseUrl, `/households/${houseId}/members/${aliceId}`, {
       method: 'DELETE',
@@ -668,12 +811,37 @@ test('End-to-End API Audit Suite: Auth, IDOR Security, CRUD, Splits, Settlements
     const remainingMembers = await User.find({ _id: { $in: [bobId, charlieId] } });
     assert.ok(remainingMembers.some((m) => m.role === 'Admin'), 'A remaining member must be promoted to Admin');
 
-    // Bob leaves too (testing Member self-leave)
-    const bobLeave = await apiReq(baseUrl, `/households/${houseId}/members/${bobId}`, {
+    // Bob soft-deletes his account (balance is 0) -> name must be preserved in expense history, login blocked
+    const bobDeleteAcc = await apiReq(baseUrl, '/auth/account', {
       method: 'DELETE',
       token: bobToken,
+      body: { password: 'Password123' },
     });
-    assert.equal(bobLeave.status, 200);
+    assert.equal(bobDeleteAcc.status, 200);
+
+    const bobDoc = await User.findById(bobId);
+    assert.ok(bobDoc, 'Soft-deleted user document must remain in DB');
+    assert.equal(bobDoc.isDeleted, true);
+    assert.equal(bobDoc.name, 'Bob Member');
+    assert.match(bobDoc.email, /@deleted\.dwellio\.local$/);
+
+    const bobLoginAfterDelete = await apiReq(baseUrl, '/auth/login', {
+      method: 'POST',
+      body: { email: 'bob@api-test.dwellio.dev', password: 'Password123' },
+    });
+    assert.equal(bobLoginAfterDelete.status, 401);
+
+    const bobMeAfterDelete = await apiReq(baseUrl, '/auth/me', { token: bobToken });
+    assert.equal(bobMeAfterDelete.status, 401);
+
+    // Expenses paid by Bob must still display "Bob Member", never "Unknown"
+    const charlieExpenses = await apiReq(baseUrl, '/expenses', { token: charlieToken });
+    const bobWifi = charlieExpenses.json.data.find((e) => e.title === 'API Wi-Fi');
+    assert.ok(bobWifi);
+    assert.equal(bobWifi.payer, 'Bob Member');
+
+    // Explicitly delete soft-deleted test user doc during cleanup
+    await User.deleteOne({ _id: bobId });
   } finally {
     await cleanupTestData();
     io?.close();

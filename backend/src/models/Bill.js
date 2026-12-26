@@ -58,6 +58,12 @@ const billSchema = new mongoose.Schema(
       enum: ['none', 'weekly', 'monthly', 'quarterly', 'yearly'],
       default: 'none',
     },
+    anchorDay: {
+      type: Number,
+      min: 1,
+      max: 31,
+      default: null,
+    },
     nextCycleCreated: {
       type: Boolean,
       default: false,

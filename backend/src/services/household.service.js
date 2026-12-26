@@ -4,6 +4,7 @@ import AppError from '../utils/AppError.js';
 import { createActivity } from './activity.service.js';
 import { fanOutNotification } from './notification.service.js';
 import { joinUserHouseholdRoom, leaveUserHouseholdRoom } from '../socket/index.js';
+import { getHouseholdDebtGraph } from './balance.service.js';
 
 function sanitizeShortName(rawShort, fallbackName) {
   const source = (rawShort || fallbackName || 'FL').toString().toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -256,6 +257,28 @@ export async function removeMember(householdId, targetUserId, requestingUserId, 
 
   const targetUser = await User.findById(targetUserId);
   const targetWasAdmin = targetUser?.role === 'Admin';
+
+  // Block leaving or removing a member while their net household balance is non-zero
+  const { memberNetBalances } = await getHouseholdDebtGraph(householdId);
+  const netPaise = memberNetBalances.get(targetUserId.toString()) || 0;
+  if (netPaise !== 0) {
+    const formattedAmount = `₹${(Math.abs(netPaise) / 100).toLocaleString('en-IN', {
+      minimumFractionDigits: Math.abs(netPaise) % 100 === 0 ? 0 : 2,
+      maximumFractionDigits: 2,
+    })}`;
+    const direction = isSelf
+      ? netPaise < 0
+        ? 'you owe flatmates'
+        : 'you are owed by flatmates'
+      : netPaise < 0
+      ? 'owes flatmates'
+      : 'is owed by flatmates';
+    const subject = isSelf ? 'leave the household' : `remove ${targetUser?.name || 'this member'}`;
+    throw new AppError(
+      `Cannot ${subject} while there is an unsettled balance of ${formattedAmount} (${direction}). Please settle all balances first.`,
+      400
+    );
+  }
 
   household.members = household.members.filter((m) => m.toString() !== targetUserId.toString());
   await household.save();

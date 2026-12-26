@@ -37,10 +37,15 @@ export const isOriginAllowed = (origin) => {
   return false;
 };
 
+const rawJwtSecret = process.env.JWT_SECRET?.trim();
+if (!rawJwtSecret) {
+  throw new Error('Missing required environment variable: JWT_SECRET');
+}
+
 const env = {
   PORT: parseInt(process.env.PORT, 10) || 5000,
   MONGODB_URI: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/dwellio',
-  JWT_SECRET: process.env.JWT_SECRET || 'fallback-dev-secret',
+  JWT_SECRET: rawJwtSecret,
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
   CLIENT_URL: clientUrls[0] || 'http://localhost:5173',
   CLIENT_URLS: clientUrls,
@@ -53,19 +58,16 @@ const env = {
   },
 };
 
-// Validate critical env vars in production
+// Additional validation in production
 if (env.isProd) {
-  const required = ['MONGODB_URI', 'JWT_SECRET'];
-  for (const key of required) {
-    if (!process.env[key]) {
-      throw new Error(`Missing required environment variable: ${key}`);
-    }
+  if (!process.env.MONGODB_URI) {
+    throw new Error('Missing required environment variable: MONGODB_URI');
   }
   if (
-    process.env.JWT_SECRET?.includes('dev') ||
-    process.env.JWT_SECRET?.includes('fallback') ||
-    process.env.JWT_SECRET?.includes('change-this') ||
-    process.env.JWT_SECRET.length < 16
+    rawJwtSecret.includes('dev') ||
+    rawJwtSecret.includes('fallback') ||
+    rawJwtSecret.includes('change-this') ||
+    rawJwtSecret.length < 16
   ) {
     throw new Error('JWT_SECRET must be a strong secret (at least 16 chars) and not contain placeholder values in production');
   }

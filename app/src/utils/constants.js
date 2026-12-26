@@ -14,24 +14,24 @@ export const CATEGORY_COLORS = {
 };
 
 export const EXPENSE_CATEGORIES = [
-  'Food',
+  'Rent',
   'Groceries',
   'Utilities',
-  'Rent',
+  'Internet',
+  'Food',
   'Household',
   'Transport',
-  'Entertainment',
   'Other',
 ];
 
 export const EXPENSE_CATEGORY_COLORS = {
-  Food: '#D97757',
+  Rent: '#243B36',
   Groceries: '#6F8F72',
   Utilities: '#D5A34A',
-  Rent: '#243B36',
+  Internet: '#2A6F97',
+  Food: '#D97757',
   Household: '#4A7C6A',
   Transport: '#6B8FAB',
-  Entertainment: '#6B4A8B',
   Other: '#7C817B',
 };
 

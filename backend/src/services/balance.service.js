@@ -420,3 +420,180 @@ export async function calculateSmartSettlementPlan(householdId) {
     originalDebts: netPairwiseDebts,
   };
 }
+
+/**
+ * Explain the exact paisa-by-paisa balance between currentUserId and counterpartyId.
+ * Returns chronological active expense shares and settlements with running balance,
+ * plus smart-settlement netting context when smart settlement is enabled.
+ */
+export async function explainBalance(householdId, currentUserId, counterpartyId) {
+  const meStr = currentUserId.toString();
+  const otherStr = counterpartyId.toString();
+
+  if (meStr === otherStr) {
+    throw new AppError('Choose a different household member to explain balances.', 400);
+  }
+
+  const { household, memberMap, netPairwiseDebts, memberNetBalances } =
+    await getHouseholdDebtGraph(householdId);
+
+  if (!memberMap.has(otherStr)) {
+    throw new AppError('Selected user has no membership or balance history in this household.', 404);
+  }
+
+  const [expenses, settlements] = await Promise.all([
+    Expense.find({
+      household: householdId,
+      status: { $ne: 'deleted' },
+      settled: { $ne: true },
+    }).sort({ createdAt: 1, _id: 1 }),
+    Settlement.find({
+      household: householdId,
+      status: { $ne: 'deleted' },
+      $or: [
+        { from: currentUserId, to: counterpartyId },
+        { from: counterpartyId, to: currentUserId },
+      ],
+    }).sort({ createdAt: 1, _id: 1 }),
+  ]);
+
+  const rawEvents = [];
+
+  for (const exp of expenses) {
+    const payerId = (exp.payer?._id || exp.payer).toString();
+    if (payerId !== meStr && payerId !== otherStr) continue;
+
+    const amountPaise = exp.amountPaise || Math.round((exp.amount || 0) * 100);
+    let shares = exp.shares;
+    if (!shares || shares.length === 0) {
+      const pIds = (exp.participants || []).map((p) => (p._id || p).toString());
+      if (pIds.length === 0) continue;
+      shares = calculateEqualSplitPaise(amountPaise, pIds);
+    }
+
+    const debtorId = payerId === meStr ? otherStr : meStr;
+    const share = shares.find((s) => (s.user?._id || s.user).toString() === debtorId);
+    if (!share || !share.amountPaise || share.amountPaise <= 0) continue;
+
+    // Positive delta = counterparty owes you more; negative delta = you owe counterparty more
+    const deltaPaise = payerId === meStr ? share.amountPaise : -share.amountPaise;
+    rawEvents.push({
+      id: exp._id.toString(),
+      kind: 'expense',
+      sortAt: new Date(exp.createdAt).getTime(),
+      date: exp.date || new Date(exp.createdAt).toISOString().split('T')[0],
+      time: exp.time || '',
+      title: exp.title,
+      category: exp.category || 'Other',
+      payerId,
+      payerName: memberMap.get(payerId)?.name || 'Former Member',
+      totalAmountPaise: amountPaise,
+      totalAmount: amountPaise / 100,
+      deltaPaise,
+      delta: deltaPaise / 100,
+      disputed: Boolean(exp.disputed),
+    });
+  }
+
+  for (const st of settlements) {
+    const fromId = (st.from?._id || st.from).toString();
+    const toId = (st.to?._id || st.to).toString();
+    const stPaise = st.amountPaise || Math.round((st.amount || 0) * 100);
+    if (stPaise <= 0) continue;
+
+    // If you paid them, your balance improves (+stPaise). If they paid you, what they owe you drops (-stPaise).
+    const deltaPaise = fromId === meStr ? stPaise : -stPaise;
+    rawEvents.push({
+      id: st._id.toString(),
+      kind: 'settlement',
+      sortAt: new Date(st.createdAt).getTime(),
+      date: st.date || new Date(st.createdAt).toISOString().split('T')[0],
+      time: st.time || '',
+      title:
+        fromId === meStr
+          ? `You paid ${memberMap.get(toId)?.name || 'Flatmate'}`
+          : `${memberMap.get(fromId)?.name || 'Flatmate'} paid you`,
+      paymentMethod: st.paymentMethod || 'UPI',
+      note: st.note || '',
+      deltaPaise,
+      delta: deltaPaise / 100,
+    });
+  }
+
+  rawEvents.sort((a, b) => a.sortAt - b.sortAt || a.id.localeCompare(b.id));
+
+  let runningPaise = 0;
+  const timeline = rawEvents.map((ev) => {
+    runningPaise += ev.deltaPaise;
+    return {
+      ...ev,
+      runningBalancePaise: runningPaise,
+      runningBalance: runningPaise / 100,
+    };
+  });
+
+  // Cross-check direct balance from the debt graph
+  const directOwesYou = netPairwiseDebts.find((d) => d.from.id === otherStr && d.to.id === meStr);
+  const directYouOwe = netPairwiseDebts.find((d) => d.from.id === meStr && d.to.id === otherStr);
+  const directNetPaise = directOwesYou
+    ? directOwesYou.amountPaise
+    : directYouOwe
+    ? -directYouOwe.amountPaise
+    : 0;
+
+  // Smart settlement netting explanation
+  let smartContext = null;
+  if (household.smartSettlementEnabled) {
+    const plan = await calculateSmartSettlementPlan(householdId);
+    const smartTx = plan.transactions.find(
+      (tx) =>
+        (tx.from.id === meStr && tx.to.id === otherStr) ||
+        (tx.from.id === otherStr && tx.to.id === meStr)
+    );
+    const smartNetPaise = smartTx
+      ? smartTx.from.id === otherStr
+        ? smartTx.amountPaise
+        : -smartTx.amountPaise
+      : 0;
+
+    const myOverallNetPaise = memberNetBalances.get(meStr) || 0;
+    const otherOverallNetPaise = memberNetBalances.get(otherStr) || 0;
+
+    const relatedDirectDebts = netPairwiseDebts.filter(
+      (d) =>
+        d.from.id === meStr ||
+        d.to.id === meStr ||
+        d.from.id === otherStr ||
+        d.to.id === otherStr
+    );
+
+    smartContext = {
+      enabled: true,
+      differsFromDirect: smartNetPaise !== directNetPaise,
+      smartNetPaise,
+      smartNet: smartNetPaise / 100,
+      myOverallNetPaise,
+      myOverallNet: myOverallNetPaise / 100,
+      otherOverallNetPaise,
+      otherOverallNet: otherOverallNetPaise / 100,
+      relatedDirectDebts,
+      reason:
+        smartNetPaise !== directNetPaise
+          ? timeline.length === 0
+            ? 'Smart settlement routed this payment across members so everyone settles in fewer transfers, even though you did not directly share an expense with this member.'
+            : 'Smart settlement netted debts across multiple household members to reduce the total number of payments.'
+          : 'This matches your direct shared history.',
+    };
+  }
+
+  return {
+    counterparty: memberMap.get(otherStr),
+    directNetPaise,
+    directNet: directNetPaise / 100,
+    runningTotalPaise: runningPaise,
+    runningTotal: runningPaise / 100,
+    matchesExact: runningPaise === directNetPaise,
+    timeline,
+    smartContext,
+  };
+}

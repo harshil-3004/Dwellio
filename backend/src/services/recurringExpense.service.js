@@ -2,7 +2,11 @@ import RecurringExpense from '../models/RecurringExpense.js';
 import Household from '../models/Household.js';
 import User from '../models/User.js';
 import AppError from '../utils/AppError.js';
-import { addExpense } from './expense.service.js';
+import { addExpense, computeFinalShares } from './expense.service.js';
+import {
+  advanceDateByFrequency as advanceDateByFrequencyUtil,
+  normalizeAnchorDay,
+} from '../utils/dateRollover.js';
 
 const RECURRING_POPULATE = [
   { path: 'payer', select: 'name color avatar' },
@@ -11,29 +15,11 @@ const RECURRING_POPULATE = [
   { path: 'shares.user', select: 'name color avatar' },
 ];
 
-const VALID_CATEGORIES = ['Food', 'Groceries', 'Utilities', 'Rent', 'Household', 'Transport', 'Entertainment', 'Other'];
+const VALID_CATEGORIES = ['Rent', 'Groceries', 'Utilities', 'Internet', 'Food', 'Household', 'Transport', 'Other'];
 const VALID_SPLIT_TYPES = ['equal', 'custom', 'exact', 'percentage', 'shares'];
 
-export function advanceDateByFrequency(dateVal, frequency, { advancePastNow = false } = {}) {
-  const step = (d) => {
-    const next = new Date(d);
-    if (frequency === 'daily') next.setDate(next.getDate() + 1);
-    else if (frequency === 'weekly') next.setDate(next.getDate() + 7);
-    else if (frequency === 'yearly') next.setFullYear(next.getFullYear() + 1);
-    else next.setMonth(next.getMonth() + 1);
-    return next;
-  };
-
-  let d = step(dateVal || Date.now());
-  if (advancePastNow) {
-    const now = Date.now();
-    let safety = 0;
-    while (d.getTime() <= now && safety < 120) {
-      d = step(d);
-      safety += 1;
-    }
-  }
-  return d;
+export function advanceDateByFrequency(dateVal, frequency, options = {}) {
+  return advanceDateByFrequencyUtil(dateVal, frequency, options);
 }
 
 export async function getRecurringExpenses(householdId) {
@@ -76,7 +62,7 @@ export async function createRecurringExpense({
     throw new AppError('Payer must be a member of this household.', 400);
   }
 
-  const resolvedParticipants =
+  let resolvedParticipants =
     Array.isArray(participantIds) && participantIds.length > 0
       ? Array.from(new Set(participantIds.map((id) => id.toString())))
       : memberIds;
@@ -89,12 +75,23 @@ export async function createRecurringExpense({
 
   const cleanSplitType = VALID_SPLIT_TYPES.includes(splitType) ? splitType : 'equal';
   let storedShares = [];
-  if (cleanSplitType !== 'equal' && Array.isArray(shares) && shares.length > 0) {
+  if (cleanSplitType !== 'equal') {
+    if (!Array.isArray(shares) || shares.length === 0) {
+      throw new AppError(`${cleanSplitType} split requires valid share entries for each participant.`, 400);
+    }
+
+    // Validate share math upfront using the exact same rules as expense creation
+    computeFinalShares({
+      amountPaise,
+      payerIdStr: resolvedPayerId,
+      memberIds,
+      splitType: cleanSplitType,
+      participantIds: resolvedParticipants,
+      shares,
+    });
+
     storedShares = shares.map((s) => {
       const uid = (s.userId || s.user || '').toString();
-      if (!uid || !memberIds.includes(uid)) {
-        throw new AppError(`Participant ${uid || 'unknown'} is not a member of this household.`, 400);
-      }
       return {
         user: uid,
         amountPaise:
@@ -107,12 +104,14 @@ export async function createRecurringExpense({
         shares: s.shares !== undefined ? Number(s.shares) : null,
       };
     });
+    resolvedParticipants = Array.from(new Set(storedShares.map((s) => s.user)));
   }
 
   const parsedNextDue = nextDueDate ? new Date(nextDueDate) : advanceDateByFrequency(new Date(), frequency);
   if (isNaN(parsedNextDue.getTime())) {
     throw new AppError('Invalid nextDueDate.', 400);
   }
+  const anchorDay = normalizeAnchorDay(null, parsedNextDue);
 
   const item = await RecurringExpense.create({
     household: householdId,
@@ -125,6 +124,7 @@ export async function createRecurringExpense({
     shares: storedShares,
     frequency: ['daily', 'weekly', 'monthly', 'yearly'].includes(frequency) ? frequency : 'monthly',
     nextDueDate: parsedNextDue,
+    anchorDay,
     enabled: true,
     createdBy: createdById,
   });
@@ -163,7 +163,13 @@ export async function triggerRecurringExpense(id, userId, householdId, emitSocke
   const splitType = item.splitType || 'equal';
   let sharesPayload = null;
 
-  if (splitType !== 'equal' && Array.isArray(item.shares) && item.shares.length > 0) {
+  if (splitType !== 'equal') {
+    if (!Array.isArray(item.shares) || item.shares.length === 0) {
+      throw new AppError(
+        `Recurring expense "${item.title}" is configured as "${splitType}" split but is missing share data.`,
+        400
+      );
+    }
     sharesPayload = item.shares.map((s) => ({
       userId: s.user.toString(),
       ...(s.amountPaise !== null && s.amountPaise !== undefined ? { amountPaise: s.amountPaise } : {}),
@@ -172,7 +178,6 @@ export async function triggerRecurringExpense(id, userId, householdId, emitSocke
     }));
   }
 
-  const effectiveSplitType = sharesPayload ? splitType : 'equal';
   const participantIds = (item.participants || []).map((p) => p.toString());
 
   const expense = await addExpense({
@@ -182,14 +187,17 @@ export async function triggerRecurringExpense(id, userId, householdId, emitSocke
     amountPaise: item.amountPaise,
     payerId: item.payer,
     createdById: userId,
-    splitType: effectiveSplitType,
+    splitType,
     participantIds,
     shares: sharesPayload,
     householdId,
     emitSocket,
   });
 
+  const anchorDay = normalizeAnchorDay(item.anchorDay, item.nextDueDate);
+  item.anchorDay = anchorDay;
   item.nextDueDate = advanceDateByFrequency(item.nextDueDate, item.frequency, {
+    anchorDay,
     advancePastNow: Boolean(options.advancePastNow),
   });
   await item.save();
@@ -261,11 +269,11 @@ export async function processDueRecurringExpenses(emitSocket = null) {
 function formatRecurringForFrontend(doc) {
   const json = doc.toJSON();
   json.amount = (doc.amountPaise || 0) / 100;
-  json.payer = doc.payer?.name || 'Unknown';
+  json.payer = doc.payer?.name || 'Former Member';
   json.payerId = doc.payer?._id || doc.payer;
   json.participants = (doc.participants || []).map((p) => (typeof p === 'object' ? p.name : p));
   json.participantIds = (doc.participants || []).map((p) => (typeof p === 'object' ? p._id || p.id : p));
-  json.createdBy = doc.createdBy?.name || 'Unknown';
+  json.createdBy = doc.createdBy?.name || 'Former Member';
   json.createdById = doc.createdBy?._id || doc.createdBy;
   json.shares = (doc.shares || []).map((s) => ({
     userId: s.user?._id || s.user,

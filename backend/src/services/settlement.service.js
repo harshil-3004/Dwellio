@@ -59,6 +59,20 @@ export async function recordSettlement({
     throw new AppError('Recipient is not a member of this household.', 400);
   }
 
+  // Authorization: only payer, recipient, or household Admin may record a settlement
+  const actor = await User.findById(createdById);
+  if (!actor || actor.isDeleted) {
+    throw new AppError('Acting user not found.', 404);
+  }
+  const actorIdStr = createdById.toString();
+  const isAuthorizedActor =
+    actor.role === 'Admin' ||
+    actorIdStr === fromId.toString() ||
+    actorIdStr === toId.toString();
+  if (!isAuthorizedActor) {
+    throw new AppError('Only the payer, the recipient, or a household admin can record this settlement.', 403);
+  }
+
   // Validate that settlement amount does not exceed outstanding debt
   const { netPairwiseDebts, memberNetBalances } = await getHouseholdDebtGraph(householdId);
   const directDebt = netPairwiseDebts.find(
@@ -246,6 +260,26 @@ export async function executeSmartSettlementPlan({
 }) {
   if (!Array.isArray(transactions) || transactions.length === 0) {
     throw new AppError('No transactions provided in settlement plan.', 400);
+  }
+
+  // Validate caller authorization for every transaction upfront before mutating the ledger
+  const actor = await User.findById(createdById);
+  if (!actor || actor.isDeleted) {
+    throw new AppError('Acting user not found.', 404);
+  }
+  const actorIdStr = createdById.toString();
+  const isAdmin = actor.role === 'Admin';
+  if (!isAdmin) {
+    for (const tx of transactions) {
+      const fromId = (tx.from?.id || tx.fromId || tx.from || '').toString();
+      const toId = (tx.to?.id || tx.toId || tx.to || '').toString();
+      if (actorIdStr !== fromId && actorIdStr !== toId) {
+        throw new AppError(
+          'Only a household admin can record settlements between two other members. Please execute only your own transactions.',
+          403
+        );
+      }
+    }
   }
 
   const createdSettlements = [];

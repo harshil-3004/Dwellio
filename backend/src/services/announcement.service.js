@@ -166,7 +166,7 @@ export async function deleteAnnouncement(id, userId, householdId, emitSocket) {
 
 function formatAnnouncementForFrontend(doc) {
   const json = doc.toJSON();
-  json.author = doc.author?.name || 'Unknown';
+  json.author = doc.author?.name || 'Former Member';
   json.authorId = doc.author?._id || doc.author;
   json.time = formatRelativeTime(doc.createdAt);
   if (json.poll && Array.isArray(json.poll.options) && json.poll.options.length > 0) {

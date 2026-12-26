@@ -793,13 +793,14 @@ export default function People() {
         title={`Remove ${memberToRemove?.name}?`}
         message={
           Math.abs(removeTargetNet) > 0
-            ? `Warning: ${memberToRemove?.name} currently has an unsettled net balance of ${formatCurrency(
-                removeTargetNet
-              )} (${removeTargetNet < 0 ? 'owes flatmates' : 'is owed by flatmates'}). Historical ledger entries remain intact.`
+            ? `Cannot remove ${memberToRemove?.name}: they have an unsettled net balance of ${formatCurrency(
+                Math.abs(removeTargetNet)
+              )} (${removeTargetNet < 0 ? 'owes flatmates' : 'is owed by flatmates'}). Settle all balances first.`
             : 'They will lose access to this household, though existing ledger history will remain intact.'
         }
         confirmText="Remove"
         variant="danger"
+        confirmDisabled={Math.abs(removeTargetNet) > 0}
       />
 
       <ConfirmDialog
@@ -809,13 +810,14 @@ export default function People() {
         title="Leave household?"
         message={
           Math.abs(myNet) > 0
-            ? `Warning: You currently have an unsettled net balance of ${formatCurrency(myNet)} (${
-                myNet < 0 ? 'you owe flatmates' : 'you are owed'
-              }). You will lose access unless invited back.`
+            ? `Cannot leave household: you have an unsettled net balance of ${formatCurrency(
+                Math.abs(myNet)
+              )} (${myNet < 0 ? 'you owe flatmates' : 'you are owed'}). Please settle all balances first.`
             : 'You will no longer see expenses, bills, or chores for this flat unless invited back.'
         }
         confirmText="Leave"
         variant="danger"
+        confirmDisabled={Math.abs(myNet) > 0}
       />
     </div>
   );

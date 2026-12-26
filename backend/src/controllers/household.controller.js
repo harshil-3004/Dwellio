@@ -2,7 +2,11 @@ import catchAsync from '../utils/catchAsync.js';
 import AppError from '../utils/AppError.js';
 import Household from '../models/Household.js';
 import * as householdService from '../services/household.service.js';
-import { calculateHouseholdBalances, calculateSmartSettlementPlan } from '../services/balance.service.js';
+import {
+  calculateHouseholdBalances,
+  calculateSmartSettlementPlan,
+  explainBalance as explainBalanceService,
+} from '../services/balance.service.js';
 import { executeSmartSettlementPlan } from '../services/settlement.service.js';
 
 /**
@@ -93,6 +97,13 @@ export const getBalances = catchAsync(async (req, res) => {
   }
   const balances = await calculateHouseholdBalances(householdId, req.user._id);
   res.status(200).json({ success: true, data: balances });
+});
+
+export const explainBalance = catchAsync(async (req, res) => {
+  const householdId = resolveAuthorizedHouseholdId(req);
+  const { counterpartyId } = req.query;
+  const explanation = await explainBalanceService(householdId, req.user._id, counterpartyId);
+  res.status(200).json({ success: true, data: explanation });
 });
 
 export const getSettlementPlan = catchAsync(async (req, res) => {

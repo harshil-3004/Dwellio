@@ -15,7 +15,7 @@ const recurringExpenseSchema = new mongoose.Schema(
     },
     category: {
       type: String,
-      enum: ['Food', 'Groceries', 'Utilities', 'Rent', 'Household', 'Transport', 'Entertainment', 'Other'],
+      enum: ['Rent', 'Groceries', 'Utilities', 'Internet', 'Food', 'Household', 'Transport', 'Other'],
       default: 'Other',
     },
     amountPaise: {
@@ -59,6 +59,12 @@ const recurringExpenseSchema = new mongoose.Schema(
     nextDueDate: {
       type: Date,
       required: true,
+    },
+    anchorDay: {
+      type: Number,
+      min: 1,
+      max: 31,
+      default: null,
     },
     enabled: {
       type: Boolean,

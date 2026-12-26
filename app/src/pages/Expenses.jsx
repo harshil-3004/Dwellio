@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -19,6 +19,10 @@ import {
   Image as ImageIcon,
   ExternalLink,
   Download,
+  AlertTriangle,
+  MessageSquare,
+  SlidersHorizontal,
+  HelpCircle,
 } from 'lucide-react';
 import { useHousehold } from '../context/HouseholdContext';
 import { useAuth } from '../context/AuthContext';
@@ -27,10 +31,25 @@ import Avatar from '../components/ui/Avatar';
 import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import EmptyState from '../components/ui/EmptyState';
+import { CategoryBadge } from '../components/expenses/CategoryMeta';
+import { getCategoryColor, renderCategoryIcon } from '../components/expenses/categoryUtils';
+import ExpenseCommentsSection from '../components/expenses/ExpenseCommentsSection';
+import BalanceExplainModal from '../components/expenses/BalanceExplainModal';
 import { formatCurrency } from '../utils/formatCurrency';
 import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_COLORS } from '../utils/constants';
-import { exportRowsToCsv, readImageFileAsCompressedDataUrl } from '../utils/helpers';
+import { exportRowsToCsv, readImageFileAsCompressedDataUrl, getLocalDateStr } from '../utils/helpers';
 import { ui } from '../utils/styles';
+
+function getMonthRange(monthOffset = 0) {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = now.getMonth() + monthOffset;
+  const start = new Date(y, m, 1);
+  const end = new Date(y, m + 1, 0);
+  const fmt = (d) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return { from: fmt(start), to: fmt(end) };
+}
 
 const PAYMENT_METHODS = ['UPI', 'Cash', 'Bank Transfer', 'Other'];
 
@@ -325,13 +344,26 @@ function ExpenseFormModal({ isOpen, onClose, onSave, expenseToEdit = null }) {
 
         <div className={ui.formGroup}>
           <label className={ui.label}>Category</label>
-          <select className={ui.input} value={category} onChange={(e) => setCategory(e.target.value)}>
-            {EXPENSE_CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
+          <div className="flex flex-wrap gap-1">
+            {EXPENSE_CATEGORIES.map((c) => {
+              const color = getCategoryColor(c);
+              const active = category === c;
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setCategory(c)}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                    active ? 'border-transparent text-white' : 'bg-secondary text-charcoal border-border hover:border-forest'
+                  }`}
+                  style={active ? { backgroundColor: color } : undefined}
+                >
+                  {renderCategoryIcon(c, 11)}
+                  <span>{c}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -1165,16 +1197,27 @@ function SettleModal({ isOpen, onClose, debt, members, onConfirm }) {
 }
 
 // ─── SMART SETTLEMENT PLAN MODAL ────────────────────────────
-function SmartSettlePlanModal({ isOpen, onClose, plan, onConfirmPlan }) {
+function SmartSettlePlanModal({ isOpen, onClose, plan, currentUserId, isAdmin, onConfirmPlan }) {
   const [paymentMethod, setPaymentMethod] = useState('UPI');
   const [submitting, setSubmitting] = useState(false);
 
   if (!plan || !plan.transactions) return null;
 
+  const isMine = (tx) => {
+    const fromId = (tx.from?.id || tx.from?._id || tx.from || '').toString();
+    const toId = (tx.to?.id || tx.to?._id || tx.to || '').toString();
+    return Boolean(currentUserId && (fromId === currentUserId || toId === currentUserId));
+  };
+
+  const actionableTransactions = isAdmin
+    ? plan.transactions
+    : plan.transactions.filter(isMine);
+
   async function handleConfirm() {
+    if (actionableTransactions.length === 0) return;
     setSubmitting(true);
     try {
-      await onConfirmPlan(plan.transactions, paymentMethod);
+      await onConfirmPlan(actionableTransactions, paymentMethod);
       onClose();
     } catch {
       // handled by caller
@@ -1187,7 +1230,9 @@ function SmartSettlePlanModal({ isOpen, onClose, plan, onConfirmPlan }) {
     <Modal isOpen={isOpen} onClose={onClose} title="Smart Settlement Plan">
       <div className="mb-4">
         <p className="text-[13px] text-sage-gray leading-snug">
-          This calculated plan minimizes circular payments and clears all household balances using the fewest transactions.
+          {isAdmin
+            ? 'This calculated plan minimizes circular payments and clears all household balances using the fewest transactions.'
+            : 'As a member, you can record only the payments that involve you. Other members’ payments require them or a household admin.'}
         </p>
       </div>
 
@@ -1195,40 +1240,66 @@ function SmartSettlePlanModal({ isOpen, onClose, plan, onConfirmPlan }) {
         <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
           <span className="text-[12px] font-bold text-charcoal">Proposed Transactions</span>
           <span className="px-2 py-0.5 rounded-full bg-forest/10 text-forest text-[10.5px] font-bold">
-            {plan.transactions.length} payment{plan.transactions.length === 1 ? '' : 's'} total
+            {isAdmin
+              ? `${plan.transactions.length} payment${plan.transactions.length === 1 ? '' : 's'} total`
+              : `${actionableTransactions.length} of ${plan.transactions.length} involve you`}
           </span>
         </div>
 
-        {plan.transactions.map((tx, idx) => (
-          <div
-            key={idx}
-            className="flex items-center justify-between gap-2 py-1.5 border-b border-dashed border-border last:border-b-0 text-[12px]"
-          >
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="font-semibold text-charcoal truncate">{tx.from?.name}</span>
-              <ArrowRight size={12} className="text-sage-gray shrink-0" />
-              <span className="font-semibold text-charcoal truncate">{tx.to?.name}</span>
+        {plan.transactions.map((tx, idx) => {
+          const mine = isMine(tx);
+          const fromId = (tx.from?.id || tx.from?._id || tx.from || '').toString();
+          const label = mine
+            ? fromId === currentUserId
+              ? 'You pay'
+              : 'Paid to you'
+            : isAdmin
+            ? 'Admin action'
+            : 'Admin / involved only';
+          return (
+            <div
+              key={idx}
+              className={`flex items-center justify-between gap-2 py-1.5 border-b border-dashed border-border last:border-b-0 text-[12px] ${
+                !isAdmin && !mine ? 'opacity-50' : ''
+              }`}
+            >
+              <div className="flex flex-col min-w-0">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="font-semibold text-charcoal truncate">{tx.from?.name}</span>
+                  <ArrowRight size={12} className="text-sage-gray shrink-0" />
+                  <span className="font-semibold text-charcoal truncate">{tx.to?.name}</span>
+                </div>
+                <span className={`text-[10.5px] ${mine ? 'text-forest font-medium' : 'text-sage-gray'}`}>
+                  {label}
+                </span>
+              </div>
+              <span className="font-bold text-forest shrink-0">{formatCurrency(tx.amount)}</span>
             </div>
-            <span className="font-bold text-forest shrink-0">{formatCurrency(tx.amount)}</span>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
-      <div className={ui.formGroup}>
-        <label className={ui.label}>Payment method for these settlements</label>
-        <div className="flex flex-wrap gap-1.5">
-          {PAYMENT_METHODS.map((method) => (
-            <button
-              key={method}
-              type="button"
-              className={`${ui.chipBase} ${paymentMethod === method ? ui.chipActive : ui.chipInactive}`}
-              onClick={() => setPaymentMethod(method)}
-            >
-              {method}
-            </button>
-          ))}
+      {actionableTransactions.length === 0 ? (
+        <p className="text-[12px] text-sage-gray mb-4">
+          None of the suggested transactions involve you, so there are no payments for you to record.
+        </p>
+      ) : (
+        <div className={ui.formGroup}>
+          <label className={ui.label}>Payment method for these settlements</label>
+          <div className="flex flex-wrap gap-1.5">
+            {PAYMENT_METHODS.map((method) => (
+              <button
+                key={method}
+                type="button"
+                className={`${ui.chipBase} ${paymentMethod === method ? ui.chipActive : ui.chipInactive}`}
+                onClick={() => setPaymentMethod(method)}
+              >
+                {method}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       <p className="text-[11px] text-sage-gray mb-4">
         Note: Recording this plan updates Dwellio&apos;s ledger. No automated bank or UPI transfer will take place.
@@ -1238,8 +1309,16 @@ function SmartSettlePlanModal({ isOpen, onClose, plan, onConfirmPlan }) {
         <button className={`${ui.btnSecondary} flex-1`} onClick={onClose} disabled={submitting}>
           Cancel
         </button>
-        <button className={`${ui.btnPrimary} flex-[1.5]`} onClick={handleConfirm} disabled={submitting}>
-          {submitting ? 'Confirming...' : 'Confirm plan'}
+        <button
+          className={`${ui.btnPrimary} flex-[1.5] disabled:opacity-45 disabled:cursor-not-allowed`}
+          onClick={handleConfirm}
+          disabled={submitting || actionableTransactions.length === 0}
+        >
+          {submitting
+            ? 'Confirming...'
+            : isAdmin
+            ? 'Confirm plan'
+            : `Confirm my ${actionableTransactions.length} payment${actionableTransactions.length === 1 ? '' : 's'}`}
         </button>
       </div>
     </Modal>
@@ -1253,10 +1332,13 @@ function BalanceModal({
   balances,
   settlements,
   settlementPlan,
+  currentUserId,
+  isAdmin,
   onSettleClick,
   onToggleSmart,
   onOpenPlanModal,
   onDeleteSettlement,
+  onExplainUser,
 }) {
   const [tab, setTab] = useState('balances');
   const [viewingProof, setViewingProof] = useState(null);
@@ -1321,11 +1403,21 @@ function BalanceModal({
                 key={debt.user?.id || debt.user?.name}
                 className="flex items-center gap-2.5 p-2.5 rounded-xl bg-secondary/50 border border-border mb-1.5 flex-wrap sm:flex-nowrap"
               >
-                <Avatar name={debt.user?.name} size="sm" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-[13px] font-semibold text-charcoal truncate">{debt.user?.name}</p>
-                  <p className="text-[11.5px] text-sage-gray">You owe {formatCurrency(debt.amount)}</p>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => onExplainUser(debt.user)}
+                  className="flex items-center gap-2.5 flex-1 min-w-0 text-left cursor-pointer hover:opacity-80"
+                  title={`See why you owe ${debt.user?.name}`}
+                >
+                  <Avatar name={debt.user?.name} size="sm" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[13px] font-semibold text-charcoal truncate flex items-center gap-1">
+                      {debt.user?.name}
+                      <HelpCircle size={12} className="text-sage-gray shrink-0" />
+                    </p>
+                    <p className="text-[11.5px] text-sage-gray">You owe {formatCurrency(debt.amount)} · tap for breakdown</p>
+                  </div>
+                </button>
                 <button
                   className={`${ui.btnSecondary} ${ui.btnSm} !font-semibold`}
                   onClick={() => onSettleClick(debt)}
@@ -1343,19 +1435,25 @@ function BalanceModal({
             <p className="text-[12px] text-sage-gray py-1.5">No flatmates owe you money right now.</p>
           ) : (
             owedToYouList.map((credit) => (
-              <div
+              <button
+                type="button"
                 key={credit.user?.id || credit.user?.name}
-                className="flex items-center gap-2.5 p-2.5 rounded-xl bg-secondary/50 border border-border mb-1.5 flex-wrap sm:flex-nowrap"
+                onClick={() => onExplainUser(credit.user)}
+                className="w-full text-left flex items-center gap-2.5 p-2.5 rounded-xl bg-secondary/50 border border-border mb-1.5 flex-wrap sm:flex-nowrap cursor-pointer hover:border-forest transition-colors"
+                title={`See breakdown with ${credit.user?.name}`}
               >
                 <Avatar name={credit.user?.name} size="sm" />
                 <div className="flex-1 min-w-0">
-                  <p className="text-[13px] font-semibold text-charcoal truncate">{credit.user?.name}</p>
-                  <p className="text-[11.5px] text-sage-gray">{credit.user?.name} owes you</p>
+                  <p className="text-[13px] font-semibold text-charcoal truncate flex items-center gap-1">
+                    {credit.user?.name}
+                    <HelpCircle size={12} className="text-sage-gray shrink-0" />
+                  </p>
+                  <p className="text-[11.5px] text-sage-gray">{credit.user?.name} owes you · tap for breakdown</p>
                 </div>
                 <span className="text-[13px] font-bold text-success shrink-0">
                   {formatCurrency(credit.amount)}
                 </span>
-              </div>
+              </button>
             ))
           )}
 
@@ -1399,17 +1497,30 @@ function BalanceModal({
 
                 {settlementPlan?.transactions && settlementPlan.transactions.length > 0 ? (
                   <>
-                    {settlementPlan.transactions.slice(0, 3).map((tx, idx) => (
-                      <div
-                        key={idx}
-                        className="flex items-center justify-between gap-2 py-1.5 border-b border-dashed border-border last:border-b-0 text-[12px]"
-                      >
-                        <span className="text-charcoal truncate">
-                          {tx.from?.name} → {tx.to?.name}
-                        </span>
-                        <span className="font-bold text-forest shrink-0">{formatCurrency(tx.amount)}</span>
-                      </div>
-                    ))}
+                    {settlementPlan.transactions.slice(0, 3).map((tx, idx) => {
+                      const otherUser =
+                        (tx.from?.id || tx.from) === currentUserId
+                          ? tx.to
+                          : (tx.to?.id || tx.to) === currentUserId
+                          ? tx.from
+                          : null;
+                      return (
+                        <div
+                          key={idx}
+                          onClick={() => otherUser && onExplainUser(otherUser)}
+                          className={`flex items-center justify-between gap-2 py-1.5 border-b border-dashed border-border last:border-b-0 text-[12px] ${
+                            otherUser ? 'cursor-pointer hover:text-forest' : ''
+                          }`}
+                          title={otherUser ? 'Tap to see how smart settlement netted this balance' : undefined}
+                        >
+                          <span className="text-charcoal truncate flex items-center gap-1">
+                            {tx.from?.name} → {tx.to?.name}
+                            {otherUser && <HelpCircle size={11} className="text-sage-gray shrink-0" />}
+                          </span>
+                          <span className="font-bold text-forest shrink-0">{formatCurrency(tx.amount)}</span>
+                        </div>
+                      );
+                    })}
                     {settlementPlan.transactions.length > 3 && (
                       <p className="text-[10.5px] text-sage-gray mt-1">
                         +{settlementPlan.transactions.length - 3} more transactions in plan
@@ -1478,13 +1589,19 @@ function BalanceModal({
                     {st.paymentMethod || 'UPI'}
                   </span>
                   <span className="text-[13px] font-bold text-success">{formatCurrency(st.amount)}</span>
-                  <button
-                    className={`${ui.btnGhost} ${ui.btnSm} !p-1`}
-                    onClick={() => onDeleteSettlement(st.id)}
-                    title="Delete settlement"
-                  >
-                    <Trash2 size={12} className="text-sage-gray" />
-                  </button>
+                  {(isAdmin ||
+                    (currentUserId &&
+                      [(st.createdBy?.id || st.createdBy?._id || st.createdBy), (st.from?.id || st.from?._id || st.from), (st.to?.id || st.to?._id || st.to)]
+                        .map((v) => v?.toString())
+                        .includes(currentUserId))) && (
+                    <button
+                      className={`${ui.btnGhost} ${ui.btnSm} !p-1`}
+                      onClick={() => onDeleteSettlement(st.id)}
+                      title="Delete settlement"
+                    >
+                      <Trash2 size={12} className="text-sage-gray" />
+                    </button>
+                  )}
                 </div>
               </div>
             ))
@@ -1502,9 +1619,11 @@ function ExpenseDetailModal({
   expense,
   currentUserId,
   currentUserName,
+  isAdmin,
   canModify,
   onEdit,
   onDelete,
+  onExpenseUpdated,
 }) {
   if (!expense) return null;
 
@@ -1550,9 +1669,10 @@ function ExpenseDetailModal({
         <div className="p-4 rounded-xl bg-secondary/70 border border-border text-center mb-3.5">
           <div className="flex items-center justify-center gap-2 flex-wrap">
             <h3 className="text-[16px] font-bold text-charcoal break-words">{expense.title}</h3>
-            {expense.category && (
-              <span className="px-2 py-0.5 rounded-full bg-card border border-border text-[10.5px] font-semibold text-sage-gray">
-                {expense.category}
+            <CategoryBadge category={expense.category || 'Other'} />
+            {expense.disputed && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-warning/15 text-warning text-[10.5px] font-bold">
+                <AlertTriangle size={11} /> Disputed
               </span>
             )}
           </div>
@@ -1720,6 +1840,13 @@ function ExpenseDetailModal({
           </div>
         </div>
 
+        <ExpenseCommentsSection
+          expense={expense}
+          currentUserId={currentUserId}
+          isAdmin={isAdmin}
+          onExpenseUpdated={onExpenseUpdated}
+        />
+
         <div className="flex items-center justify-between gap-2.5 pt-3 border-t border-border flex-wrap">
           {canModify ? (
             <div className="flex gap-2">
@@ -1775,6 +1902,7 @@ export default function Expenses() {
     addExpense,
     updateExpense,
     deleteExpense,
+    fetchFilteredExpenses,
     recordSettlement,
     deleteSettlement,
     toggleSmartSettlement,
@@ -1784,12 +1912,30 @@ export default function Expenses() {
 
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
+  const [datePreset, setDatePreset] = useState('all'); // all | this_month | last_month | custom
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
+  const [payerFilter, setPayerFilter] = useState('');
+  const [memberFilter, setMemberFilter] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+
+  const [serverPageData, setServerPageData] = useState({
+    items: null,
+    totalCount: 0,
+    totalAmountPaise: 0,
+    page: 1,
+    hasMore: false,
+    loading: false,
+    loadingMore: false,
+  });
+
   const [showAdd, setShowAdd] = useState(false);
   const [editingExpense, setEditingExpense] = useState(null);
   const [showRecurringModal, setShowRecurringModal] = useState(false);
   const [showInsightsModal, setShowInsightsModal] = useState(false);
   const [showBalanceModal, setShowBalanceModal] = useState(false);
   const [activeSettleDebt, setActiveSettleDebt] = useState(null);
+  const [explainCounterparty, setExplainCounterparty] = useState(null);
   const [showPlanModal, setShowPlanModal] = useState(false);
   const [confirmDeleteExpense, setConfirmDeleteExpense] = useState(null);
   const [confirmDeleteSettlement, setConfirmDeleteSettlement] = useState(null);
@@ -1809,21 +1955,83 @@ export default function Expenses() {
   const totalOwed = balances?.youOwe ?? 0;
   const totalOwedToYou = balances?.owedToYou ?? 0;
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return (expenses || []).filter((e) => {
-      if (categoryFilter !== 'All' && (e.category || 'Other') !== categoryFilter) {
-        return false;
+  const activeDateRange = useMemo(() => {
+    if (datePreset === 'this_month') return getMonthRange(0);
+    if (datePreset === 'last_month') return getMonthRange(-1);
+    if (datePreset === 'custom') {
+      return { from: customFrom || '', to: customTo || '' };
+    }
+    return { from: '', to: '' };
+  }, [datePreset, customFrom, customTo]);
+
+  const hasActiveFilters = Boolean(
+    search.trim() ||
+      categoryFilter !== 'All' ||
+      datePreset !== 'all' ||
+      payerFilter ||
+      memberFilter
+  );
+
+  const runServerFilter = useCallback(
+    async (pageNum = 1, append = false) => {
+      if (!hasHousehold) return;
+      setServerPageData((prev) => ({
+        ...prev,
+        loading: pageNum === 1,
+        loadingMore: pageNum > 1,
+      }));
+      try {
+        const res = await fetchFilteredExpenses({
+          from: activeDateRange.from,
+          to: activeDateRange.to,
+          category: categoryFilter,
+          payerId: payerFilter,
+          participantId: memberFilter,
+          q: search.trim(),
+          page: pageNum,
+          limit: 20,
+        });
+        setServerPageData((prev) => ({
+          items: append && prev.items ? [...prev.items, ...(res.items || [])] : res.items || [],
+          totalCount: res.totalCount || 0,
+          totalAmountPaise: res.totalAmountPaise || 0,
+          page: res.page || pageNum,
+          hasMore: Boolean(res.hasMore),
+          loading: false,
+          loadingMore: false,
+        }));
+      } catch {
+        setServerPageData((prev) => ({ ...prev, loading: false, loadingMore: false }));
       }
-      if (!q) return true;
-      return (
-        e.title?.toLowerCase().includes(q) ||
-        e.description?.toLowerCase().includes(q) ||
-        e.payer?.toLowerCase().includes(q) ||
-        e.category?.toLowerCase().includes(q)
-      );
-    });
-  }, [expenses, search, categoryFilter]);
+    },
+    [hasHousehold, fetchFilteredExpenses, activeDateRange, categoryFilter, payerFilter, memberFilter, search]
+  );
+
+  useEffect(() => {
+    if (!hasHousehold) return;
+    const timer = setTimeout(() => {
+      runServerFilter(1, false);
+    }, search.trim() ? 220 : 0);
+    return () => clearTimeout(timer);
+  }, [hasHousehold, runServerFilter, expenses.length, search]);
+
+  const filtered = serverPageData.items ?? expenses ?? [];
+  const filteredTotalAmount =
+    serverPageData.items !== null
+      ? (serverPageData.totalAmountPaise || 0) / 100
+      : filtered.reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
+  const filteredTotalCount =
+    serverPageData.items !== null ? serverPageData.totalCount : filtered.length;
+
+  function clearFilters() {
+    setSearch('');
+    setCategoryFilter('All');
+    setDatePreset('all');
+    setCustomFrom('');
+    setCustomTo('');
+    setPayerFilter('');
+    setMemberFilter('');
+  }
 
   async function handleSaveExpense(expenseData) {
     try {
@@ -1974,26 +2182,164 @@ export default function Expenses() {
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-sage-gray pointer-events-none" />
             <input
               className={`${ui.input} !pl-[34px]`}
-              placeholder="Search expenses, category, or payer..."
+              placeholder="Search expenses, category, or notes..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
+          <button
+            type="button"
+            className={`${showFilters || payerFilter || memberFilter || datePreset !== 'all' ? ui.btnPrimary : ui.btnSecondary} ${ui.btnSm} shrink-0`}
+            onClick={() => setShowFilters((p) => !p)}
+            title="Toggle date & member filters"
+          >
+            <SlidersHorizontal size={14} />
+            <span className="hidden sm:inline">Filters</span>
+          </button>
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {['All', ...EXPENSE_CATEGORIES].map((cat) => (
+        {/* Date Presets */}
+        <div className="flex items-center gap-1.5 flex-wrap mb-2">
+          {[
+            { key: 'all', label: 'All time' },
+            { key: 'this_month', label: 'This month' },
+            { key: 'last_month', label: 'Last month' },
+            { key: 'custom', label: 'Custom' },
+          ].map((preset) => (
             <button
-              key={cat}
+              key={preset.key}
               type="button"
-              onClick={() => setCategoryFilter(cat)}
+              onClick={() => {
+                setDatePreset(preset.key);
+                if (preset.key === 'custom' && !customFrom && !customTo) {
+                  setCustomFrom(getLocalDateStr(-30));
+                  setCustomTo(getLocalDateStr(0));
+                }
+              }}
               className={`${ui.chipBase} !text-[11px] shrink-0 ${
-                categoryFilter === cat ? ui.chipActive : ui.chipInactive
+                datePreset === preset.key ? ui.chipActive : ui.chipInactive
               }`}
             >
-              {cat}
+              {preset.label}
             </button>
           ))}
+        </div>
+
+        {datePreset === 'custom' && (
+          <div className="grid grid-cols-2 gap-2 mb-2.5">
+            <div>
+              <label className="text-[10.5px] font-semibold text-sage-gray block mb-0.5">From</label>
+              <input
+                type="date"
+                className={`${ui.input} !py-1.5 !text-[12px]`}
+                value={customFrom}
+                onChange={(e) => setCustomFrom(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="text-[10.5px] font-semibold text-sage-gray block mb-0.5">To</label>
+              <input
+                type="date"
+                className={`${ui.input} !py-1.5 !text-[12px]`}
+                value={customTo}
+                onChange={(e) => setCustomTo(e.target.value)}
+              />
+            </div>
+          </div>
+        )}
+
+        {showFilters && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2.5 p-3 rounded-xl bg-secondary/60 border border-border">
+            <div>
+              <label className="text-[10.5px] font-semibold text-sage-gray block mb-1">Paid by</label>
+              <select
+                className={`${ui.input} !py-1.5 !text-[12px]`}
+                value={payerFilter}
+                onChange={(e) => setPayerFilter(e.target.value)}
+              >
+                <option value="">Any payer</option>
+                {(members || []).map((m) => {
+                  const mId = (m.id || m._id).toString();
+                  return (
+                    <option key={mId} value={mId}>
+                      {mId === currentUserId ? 'You' : m.name}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+            <div>
+              <label className="text-[10.5px] font-semibold text-sage-gray block mb-1">Includes member</label>
+              <select
+                className={`${ui.input} !py-1.5 !text-[12px]`}
+                value={memberFilter}
+                onChange={(e) => setMemberFilter(e.target.value)}
+              >
+                <option value="">Any member</option>
+                {(members || []).map((m) => {
+                  const mId = (m.id || m._id).toString();
+                  return (
+                    <option key={mId} value={mId}>
+                      {mId === currentUserId ? 'You' : m.name}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <button
+            type="button"
+            onClick={() => setCategoryFilter('All')}
+            className={`${ui.chipBase} !text-[11px] shrink-0 ${
+              categoryFilter === 'All' ? ui.chipActive : ui.chipInactive
+            }`}
+          >
+            All
+          </button>
+          {EXPENSE_CATEGORIES.map((cat) => {
+            const color = getCategoryColor(cat);
+            const active = categoryFilter === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCategoryFilter(cat)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 border transition-colors cursor-pointer ${
+                  active ? 'border-transparent text-white' : 'bg-secondary text-charcoal border-border hover:border-forest'
+                }`}
+                style={active ? { backgroundColor: color } : undefined}
+              >
+                {renderCategoryIcon(cat, 11)}
+                <span>{cat}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Filtered Total Summary */}
+        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-secondary/50 border border-border mb-2.5 text-[12px]">
+          <span className="text-sage-gray">
+            {serverPageData.loading
+              ? 'Filtering...'
+              : `${filteredTotalCount} expense${filteredTotalCount === 1 ? '' : 's'}${hasActiveFilters ? ' matching' : ''}`}
+          </span>
+          <div className="flex items-center gap-2.5">
+            <span className="font-extrabold text-charcoal">
+              Total: {formatCurrency(filteredTotalAmount)}
+            </span>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="text-[11px] font-semibold text-forest hover:underline cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
+          </div>
         </div>
 
         <AnimatePresence mode="popLayout">
@@ -2057,9 +2403,15 @@ export default function Expenses() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-[14px] font-bold text-charcoal truncate">{expense.title}</span>
-                        {expense.category && expense.category !== 'Other' && (
-                          <span className="px-1.5 py-0.5 rounded bg-secondary text-sage-gray text-[10px] font-semibold">
-                            {expense.category}
+                        <CategoryBadge category={expense.category || 'Other'} size="xs" />
+                        {expense.disputed && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-warning/15 text-warning text-[10px] font-bold">
+                            <AlertTriangle size={9} /> Disputed
+                          </span>
+                        )}
+                        {expense.commentCount > 0 && (
+                          <span className="inline-flex items-center gap-0.5 text-[10.5px] font-semibold text-sage-gray">
+                            <MessageSquare size={10} /> {expense.commentCount}
                           </span>
                         )}
                         {expense.receipt && (
@@ -2150,15 +2502,39 @@ export default function Expenses() {
         </AnimatePresence>
       </motion.div>
 
+      {serverPageData.hasMore && (
+        <div className="flex justify-center mt-3 mb-2">
+          <button
+            type="button"
+            className={`${ui.btnSecondary} ${ui.btnSm}`}
+            disabled={serverPageData.loadingMore}
+            onClick={() => runServerFilter(serverPageData.page + 1, true)}
+          >
+            {serverPageData.loadingMore
+              ? 'Loading more...'
+              : `Load more (${filtered.length} of ${filteredTotalCount})`}
+          </button>
+        </div>
+      )}
+
       <ExpenseDetailModal
         isOpen={!!viewingExpense}
         onClose={() => setViewingExpense(null)}
         expense={viewingExpense}
         currentUserId={currentUserId}
         currentUserName={currentUserName}
+        isAdmin={isAdmin}
         canModify={viewingExpense ? canModifyExpense(viewingExpense) : false}
         onEdit={(exp) => setEditingExpense(exp)}
         onDelete={(id) => setConfirmDeleteExpense(id)}
+        onExpenseUpdated={(updated) => {
+          setViewingExpense(updated);
+          setServerPageData((prev) =>
+            prev.items
+              ? { ...prev, items: prev.items.map((e) => (e.id === updated.id ? updated : e)) }
+              : prev
+          );
+        }}
       />
 
       {(showAdd || !!editingExpense) && (
@@ -2190,10 +2566,19 @@ export default function Expenses() {
         balances={balances}
         settlements={settlements}
         settlementPlan={settlementPlan}
+        currentUserId={currentUserId}
+        isAdmin={isAdmin}
         onSettleClick={(debt) => setActiveSettleDebt(debt)}
         onToggleSmart={handleToggleSmart}
         onOpenPlanModal={() => setShowPlanModal(true)}
         onDeleteSettlement={(stId) => setConfirmDeleteSettlement(stId)}
+        onExplainUser={(userObj) => setExplainCounterparty(userObj)}
+      />
+
+      <BalanceExplainModal
+        isOpen={!!explainCounterparty}
+        onClose={() => setExplainCounterparty(null)}
+        counterparty={explainCounterparty}
       />
 
       {activeSettleDebt && (
@@ -2213,6 +2598,8 @@ export default function Expenses() {
           isOpen
           onClose={() => setShowPlanModal(false)}
           plan={settlementPlan}
+          currentUserId={currentUserId}
+          isAdmin={isAdmin}
           onConfirmPlan={handleConfirmSmartPlan}
         />
       )}

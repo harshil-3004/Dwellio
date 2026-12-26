@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import {
   calculateEqualSplitPaise,
   calculatePercentageSplitPaise,
@@ -270,6 +271,34 @@ test('advanceDateByFrequency - steps cleanly and fast-forwards stale recurring s
   assert.ok(caughtUp.getTime() > Date.now());
 });
 
+test('advanceDateByFrequency - anchored monthly, quarterly, and yearly rollover', () => {
+  // Monthly starting Jan 31 -> Feb 28 -> Mar 31 -> Apr 30 -> May 31
+  const m1 = advanceDateByFrequency('2026-01-31T00:00:00.000Z', 'monthly', { anchorDay: 31 });
+  assert.equal(m1.toISOString().split('T')[0], '2026-02-28');
+  const m2 = advanceDateByFrequency(m1, 'monthly', { anchorDay: 31 });
+  assert.equal(m2.toISOString().split('T')[0], '2026-03-31');
+  const m3 = advanceDateByFrequency(m2, 'monthly', { anchorDay: 31 });
+  assert.equal(m3.toISOString().split('T')[0], '2026-04-30');
+  const m4 = advanceDateByFrequency(m3, 'monthly', { anchorDay: 31 });
+  assert.equal(m4.toISOString().split('T')[0], '2026-05-31');
+
+  // Quarterly starting Jan 31 -> Apr 30 -> Jul 31
+  const q1 = advanceDateByFrequency('2026-01-31T00:00:00.000Z', 'quarterly', { anchorDay: 31 });
+  assert.equal(q1.toISOString().split('T')[0], '2026-04-30');
+  const q2 = advanceDateByFrequency(q1, 'quarterly', { anchorDay: 31 });
+  assert.equal(q2.toISOString().split('T')[0], '2026-07-31');
+
+  // Yearly leap-day Feb 29 -> Feb 28 -> Feb 28 -> Feb 28 -> Feb 29
+  const y1 = advanceDateByFrequency('2024-02-29T00:00:00.000Z', 'yearly', { anchorDay: 29 });
+  assert.equal(y1.toISOString().split('T')[0], '2025-02-28');
+  const y2 = advanceDateByFrequency(y1, 'yearly', { anchorDay: 29 });
+  assert.equal(y2.toISOString().split('T')[0], '2026-02-28');
+  const y3 = advanceDateByFrequency(y2, 'yearly', { anchorDay: 29 });
+  assert.equal(y3.toISOString().split('T')[0], '2027-02-28');
+  const y4 = advanceDateByFrequency(y3, 'yearly', { anchorDay: 29 });
+  assert.equal(y4.toISOString().split('T')[0], '2028-02-29');
+});
+
 test('validateImageDataUrl - permits raster base64 data URLs and blocks SVG or oversized payloads', () => {
   assert.equal(validateImageDataUrl(undefined), undefined);
   assert.equal(validateImageDataUrl(''), null);
@@ -286,5 +315,26 @@ test('validateImageDataUrl - permits raster base64 data URLs and blocks SVG or o
   assert.throws(
     () => validateImageDataUrl(validPng, { maxBytes: 10, fieldLabel: 'Receipt' }),
     (err) => err.statusCode === 400
+  );
+});
+
+test('env.js - fails fast at startup when JWT_SECRET is missing in any environment', () => {
+  assert.throws(
+    () => {
+      execFileSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          "import dotenv from 'dotenv'; const orig = dotenv.config; dotenv.config = () => ({}); delete process.env.JWT_SECRET; await import('./src/config/env.js');",
+        ],
+        {
+          cwd: process.cwd(),
+          env: { ...process.env, NODE_ENV: 'development', JWT_SECRET: '' },
+          stdio: 'pipe',
+        }
+      );
+    },
+    (err) => String(err.stderr || err.message).includes('JWT_SECRET')
   );
 });

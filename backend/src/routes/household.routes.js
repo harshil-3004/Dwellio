@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { body, param } from 'express-validator';
+import { body, param, query } from 'express-validator';
 import validate, { validateObjectId } from '../middleware/validate.js';
 import auth from '../middleware/auth.js';
 import { createRateLimiter } from '../middleware/rateLimit.js';
@@ -73,6 +73,13 @@ router.patch(
 
 // Balance & Settlement routes
 router.get('/:id/balances', validateHouseholdParam, ctrl.getBalances);
+router.get(
+  '/:id/balances/explain',
+  validateHouseholdParam,
+  [query('counterpartyId').isMongoId().withMessage('Valid counterpartyId is required.')],
+  validate,
+  ctrl.explainBalance
+);
 router.get('/:id/settlement-plan', validateHouseholdParam, ctrl.getSettlementPlan);
 router.post('/:id/smart-settle', validateHouseholdParam, ctrl.executeSmartSettle);
 router.patch('/:id/smart-settlement-toggle', validateHouseholdParam, ctrl.toggleSmartSettlement);
