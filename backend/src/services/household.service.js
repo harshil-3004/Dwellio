@@ -52,7 +52,7 @@ export async function createHousehold(userId, data) {
 
   const populated = await Household.findById(household._id).populate(
     'members',
-    'name email role color avatar joined upiId'
+    'name email role color avatar joined upiId moveInDate moveOutDate'
   );
   return populated.toJSON();
 }
@@ -68,7 +68,7 @@ export async function getCurrentHousehold(userId) {
 
   const household = await Household.findById(user.household).populate(
     'members',
-    'name email role color avatar joined upiId'
+    'name email role color avatar joined upiId moveInDate moveOutDate'
   );
   if (!household) {
     throw new AppError('Household not found.', 404);
@@ -215,7 +215,7 @@ export async function joinHousehold(userId, inviteCode, emitSocket) {
 
   const populated = await Household.findById(household._id).populate(
     'members',
-    'name email role color avatar joined upiId'
+    'name email role color avatar joined upiId moveInDate moveOutDate'
   );
   const formatted = populated.toJSON();
 
@@ -313,7 +313,7 @@ export async function removeMember(householdId, targetUserId, requestingUserId, 
   if (emitSocket) {
     const updatedHousehold = await Household.findById(householdId).populate(
       'members',
-      'name email role color avatar joined upiId'
+      'name email role color avatar joined upiId moveInDate moveOutDate'
     );
     emitSocket(
       householdId.toString(),
@@ -366,7 +366,67 @@ export async function updateMemberRole(householdId, targetUserId, nextRole, requ
 
   const updatedHousehold = await Household.findById(householdId).populate(
     'members',
-    'name email role color avatar joined upiId'
+    'name email role color avatar joined upiId moveInDate moveOutDate'
+  );
+  const formatted = updatedHousehold.toJSON();
+
+  if (emitSocket) {
+    emitSocket(
+      householdId.toString(),
+      'household:updated',
+      { members: formatted.members },
+      { room: true }
+    );
+  }
+
+  return formatted.members;
+}
+
+/**
+ * Update a member's move-in and move-out dates (Admin only).
+ */
+export async function updateMemberMoveDates(
+  householdId,
+  targetUserId,
+  { moveInDate, moveOutDate },
+  requestingUserId,
+  emitSocket
+) {
+  const requester = await User.findById(requestingUserId);
+  if (!requester?.household?.equals(householdId)) {
+    throw new AppError('You are not a member of this household.', 403);
+  }
+  if (requester.role !== 'Admin') {
+    throw new AppError('Only household admins can update move-in/move-out dates.', 403);
+  }
+
+  const household = await Household.findById(householdId);
+  if (!household || !household.members.some((m) => m.toString() === targetUserId.toString())) {
+    throw new AppError('Target user is not a member of this household.', 404);
+  }
+
+  const targetUser = await User.findById(targetUserId);
+  if (!targetUser) throw new AppError('User not found.', 404);
+
+  const cleanIn = moveInDate ? String(moveInDate).trim() : null;
+  const cleanOut = moveOutDate ? String(moveOutDate).trim() : null;
+  if (cleanIn && !/^\d{4}-\d{2}-\d{2}$/.test(cleanIn)) {
+    throw new AppError('moveInDate must be YYYY-MM-DD.', 400);
+  }
+  if (cleanOut && !/^\d{4}-\d{2}-\d{2}$/.test(cleanOut)) {
+    throw new AppError('moveOutDate must be YYYY-MM-DD.', 400);
+  }
+  if (cleanIn && cleanOut && cleanOut < cleanIn) {
+    throw new AppError('moveOutDate cannot be earlier than moveInDate.', 400);
+  }
+
+  if (moveInDate !== undefined) targetUser.moveInDate = cleanIn;
+  if (moveOutDate !== undefined) targetUser.moveOutDate = cleanOut;
+  await targetUser.save();
+
+  const updatedHousehold = await Household.findById(householdId).populate(
+    'members',
+    'name email role color avatar joined upiId moveInDate moveOutDate'
   );
   const formatted = updatedHousehold.toJSON();
 

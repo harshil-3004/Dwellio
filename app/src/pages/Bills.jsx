@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -19,10 +19,13 @@ import {
   Search,
   AlertCircle,
   Repeat,
+  History,
+  TrendingUp,
 } from 'lucide-react';
 import { useHousehold } from '../context/HouseholdContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import api from '../utils/api';
 import Avatar from '../components/ui/Avatar';
 import Modal from '../components/ui/Modal';
 import EmptyState from '../components/ui/EmptyState';
@@ -102,6 +105,7 @@ function BillModal({ isOpen, onClose, billToEdit, onSave }) {
       : [{ id: user?.id || user?._id || 'self', name: currentUserName }];
 
   const [name, setName] = useState(billToEdit?.name || '');
+  const [billingType, setBillingType] = useState(billToEdit?.billingType || 'fixed');
   const [amount, setAmount] = useState(billToEdit?.amount ? String(billToEdit.amount) : '');
   const [dueDate, setDueDate] = useState(
     billToEdit?.dueDate
@@ -146,7 +150,9 @@ function BillModal({ isOpen, onClose, billToEdit, onSave }) {
   function validate() {
     const errs = {};
     if (!name.trim()) errs.name = 'Please enter a bill name';
-    if (!amount || parseFloat(amount) <= 0) errs.amount = 'Enter a valid positive amount';
+    if (billingType === 'fixed' && (!amount || parseFloat(amount) <= 0)) {
+      errs.amount = 'Enter a valid positive amount';
+    }
     if (!dueDate) errs.dueDate = 'Select a due date';
     if (selectedParticipants.length === 0) errs.participants = 'Select at least 1 person to split with';
     setErrors(errs);
@@ -157,12 +163,16 @@ function BillModal({ isOpen, onClose, billToEdit, onSave }) {
     if (!validate()) return;
     setSubmitting(true);
     try {
-      const parsedAmount = parseFloat(amount);
+      const parsedAmount = amount ? parseFloat(amount) : 0;
+      const needsAmount = billingType === 'variable' && (!parsedAmount || parsedAmount <= 0);
       const formattedDue = formatDateDisplay(dueDate);
 
       const payload = {
         name: name.trim(),
-        amount: parsedAmount,
+        billingType,
+        needsAmount,
+        amount: needsAmount ? 0 : parsedAmount,
+        amountPaise: needsAmount ? null : Math.round(parsedAmount * 100),
         dueDate,
         due: formattedDue,
         icon,
@@ -232,16 +242,37 @@ function BillModal({ isOpen, onClose, billToEdit, onSave }) {
         {errors.name && <p className={ui.errorText}>{errors.name}</p>}
       </div>
 
+      <div className={ui.formGroup}>
+        <label className={ui.label}>Bill Amount Type</label>
+        <div className="flex gap-2">
+          {[
+            { key: 'fixed', label: 'Fixed amount' },
+            { key: 'variable', label: 'Variable (e.g. Electricity)' },
+          ].map((opt) => (
+            <button
+              type="button"
+              key={opt.key}
+              className={`${ui.chipBase} ${billingType === opt.key ? ui.chipActive : ui.chipInactive}`}
+              onClick={() => setBillingType(opt.key)}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <div className={ui.formGroup}>
-          <label className={ui.label}>Amount</label>
+          <label className={ui.label}>
+            {billingType === 'variable' ? 'Amount (optional now)' : 'Amount'}
+          </label>
           <div className="relative">
             <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sage-gray text-[13px] font-bold">₹</span>
             <input
               className={`${ui.input} !pl-[26px] ${errors.amount ? ui.inputErrorBorder : ''}`}
               type="number"
               step="any"
-              placeholder="0.00"
+              placeholder={billingType === 'variable' ? 'Leave blank if unknown' : '0.00'}
               value={amount}
               onChange={(e) => {
                 setAmount(e.target.value);
@@ -386,7 +417,7 @@ function BillModal({ isOpen, onClose, billToEdit, onSave }) {
 export default function Bills() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { bills, hasHousehold, loading, addBill, updateBill, deleteBill, toggleBillPaid } = useHousehold();
+  const { bills, hasHousehold, loading, addBill, updateBill, deleteBill, toggleBillPaid, refetchAll } = useHousehold();
   const toast = useToast();
 
   const [tab, setTab] = useState('upcoming');
@@ -396,8 +427,61 @@ export default function Bills() {
   const [confirmPayBill, setConfirmPayBill] = useState(null);
   const [confirmUnpayBill, setConfirmUnpayBill] = useState(null);
   const [alsoRecordExpense, setAlsoRecordExpense] = useState(false);
+  const [payNote, setPayNote] = useState('');
   const [alsoRevertExpense, setAlsoRevertExpense] = useState(true);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+
+  // Variable amount modal & history modal & monthly trend
+  const [amountTargetBill, setAmountTargetBill] = useState(null);
+  const [variableAmountInput, setVariableAmountInput] = useState('');
+  const [historyTargetBill, setHistoryTargetBill] = useState(null);
+  const [historyItems, setHistoryItems] = useState([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [trends, setTrends] = useState([]);
+
+  const loadTrends = useCallback(() => {
+    if (!hasHousehold) return;
+    api
+      .get('/bills/trends')
+      .then((res) => setTrends(res?.months || []))
+      .catch(() => {});
+  }, [hasHousehold]);
+
+  useEffect(() => {
+    loadTrends();
+  }, [loadTrends, bills.length]);
+
+  async function handleSaveVariableAmount(e) {
+    e.preventDefault();
+    if (!amountTargetBill) return;
+    const paise = Math.round(parseFloat(variableAmountInput) * 100);
+    if (!Number.isInteger(paise) || paise <= 0) {
+      toast.error('Enter a valid amount');
+      return;
+    }
+    try {
+      await api.patch(`/bills/${amountTargetBill.id || amountTargetBill._id}/amount`, { amountPaise: paise });
+      await refetchAll();
+      toast.success('Bill amount updated');
+      setAmountTargetBill(null);
+      setVariableAmountInput('');
+    } catch (err) {
+      toast.error(err.message || 'Failed to update amount');
+    }
+  }
+
+  async function openHistoryModal(bill) {
+    setHistoryTargetBill(bill);
+    setLoadingHistory(true);
+    try {
+      const items = await api.get(`/bills/${bill.id || bill._id}/history`);
+      setHistoryItems(Array.isArray(items) ? items : []);
+    } catch {
+      setHistoryItems([]);
+    } finally {
+      setLoadingHistory(false);
+    }
+  }
 
   const currentUserId = (user?.id || user?._id || '').toString();
   const isAdmin = user?.role === 'Admin';
@@ -525,6 +609,34 @@ export default function Bills() {
             </div>
           </div>
         </div>
+
+        {/* Monthly Bill Trend */}
+        {trends.length > 0 && (() => {
+          const maxTotal = Math.max(...trends.map((t) => t.totalPaise || 0), 1);
+          return (
+            <div className={`${ui.card} p-3.5 mb-3.5`}>
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.5px] text-sage-gray mb-2.5">
+                <TrendingUp size={12} className="text-forest" /> Monthly bill trend
+              </div>
+              <div className="flex items-end gap-2 h-16">
+                {trends.slice(-6).map((t) => {
+                  const pct = Math.max(8, Math.round(((t.totalPaise || 0) / maxTotal) * 100));
+                  return (
+                    <div key={t.cycleKey} className="flex-1 flex flex-col items-center gap-1 min-w-0">
+                      <span className="text-[9.5px] font-bold text-charcoal truncate">
+                        {formatCurrency(Math.round((t.totalPaise || 0) / 100))}
+                      </span>
+                      <div className="w-full flex-1 flex items-end">
+                        <div className="w-full rounded-t-md bg-forest/80" style={{ height: `${pct}%` }} />
+                      </div>
+                      <span className="text-[9.5px] text-sage-gray">{t.cycleKey.slice(5)}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3.5">
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -669,6 +781,12 @@ export default function Bills() {
                               <Repeat size={9} /> {bill.recurringFrequency}
                             </span>
                           )}
+
+                          {bill.billingType === 'variable' && bill.needsAmount && !isPaid && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-warning/15 text-warning">
+                              Amount needed
+                            </span>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-1.5 text-[11.5px] text-sage-gray flex-wrap">
@@ -680,10 +798,14 @@ export default function Bills() {
                       </div>
 
                       <div className="text-right shrink-0">
-                        <p className="text-[15px] font-extrabold text-charcoal">{formatCurrency(bill.amount)}</p>
-                        <p className="text-[11px] text-sage-gray mt-0.5">
-                          {formatCurrency(splitAmount)} each ({splitCount})
+                        <p className="text-[15px] font-extrabold text-charcoal">
+                          {bill.needsAmount && !isPaid ? 'TBD' : formatCurrency(bill.amount)}
                         </p>
+                        {!bill.needsAmount && (
+                          <p className="text-[11px] text-sage-gray mt-0.5">
+                            {formatCurrency(splitAmount)} each ({splitCount})
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -709,17 +831,36 @@ export default function Bills() {
                           >
                             <RotateCcw size={11} /> Mark unpaid
                           </button>
+                        ) : bill.needsAmount && bill.billingType === 'variable' ? (
+                          <button
+                            className={`${ui.btnSecondary} ${ui.btnSm} !text-warning !border-warning/40`}
+                            onClick={() => {
+                              setAmountTargetBill(bill);
+                              setVariableAmountInput('');
+                            }}
+                          >
+                            Enter amount
+                          </button>
                         ) : (
                           <button
                             className={`${ui.btnPrimary} ${ui.btnSm}`}
                             onClick={() => {
                               setAlsoRecordExpense(false);
+                              setPayNote('');
                               setConfirmPayBill(bill);
                             }}
                           >
                             <Check size={12} /> Mark paid
                           </button>
                         )}
+
+                        <button
+                          className="w-7 h-7 rounded-lg bg-secondary text-sage-gray hover:bg-border hover:text-charcoal flex items-center justify-center transition-colors cursor-pointer"
+                          title="Payment history"
+                          onClick={() => openHistoryModal(bill)}
+                        >
+                          <History size={12} />
+                        </button>
 
                         <button
                           className="w-7 h-7 rounded-lg bg-secondary text-sage-gray hover:bg-border hover:text-charcoal flex items-center justify-center transition-colors cursor-pointer"
@@ -778,7 +919,7 @@ export default function Bills() {
           and notify everyone in your household.
         </p>
         {!confirmPayBill?.linkedExpense && (
-          <label className="flex items-center gap-2 px-3 py-2.5 rounded-[10px] bg-secondary text-[12.5px] text-charcoal cursor-pointer mb-4">
+          <label className="flex items-center gap-2 px-3 py-2.5 rounded-[10px] bg-secondary text-[12.5px] text-charcoal cursor-pointer mb-3">
             <input
               type="checkbox"
               checked={alsoRecordExpense}
@@ -787,6 +928,13 @@ export default function Bills() {
             <span>Also split {formatCurrency(confirmPayBill?.amount || 0)} in shared Expenses</span>
           </label>
         )}
+        <input
+          className={`${ui.input} mb-4`}
+          placeholder="Optional payment note (e.g. Receipt #1234)"
+          value={payNote}
+          onChange={(e) => setPayNote(e.target.value)}
+          maxLength={200}
+        />
         <div className="flex gap-2 justify-end">
           <button
             type="button"
@@ -801,7 +949,7 @@ export default function Bills() {
             onClick={() => {
               if (confirmPayBill) {
                 const id = confirmPayBill.id || confirmPayBill._id;
-                handleTogglePaid(id, { recordExpense: alsoRecordExpense });
+                handleTogglePaid(id, { recordExpense: alsoRecordExpense, note: payNote.trim() });
                 setConfirmPayBill(null);
               }
             }}
@@ -861,6 +1009,74 @@ export default function Bills() {
         confirmText="Delete"
         variant="danger"
       />
+
+      {/* Enter Variable Amount Modal */}
+      <Modal
+        isOpen={!!amountTargetBill}
+        onClose={() => setAmountTargetBill(null)}
+        title={`Enter amount · ${amountTargetBill?.name || ''}`}
+        size="sm"
+      >
+        <form onSubmit={handleSaveVariableAmount} className="flex flex-col gap-3">
+          <p className="text-[12.5px] text-sage-gray">
+            Enter this cycle&apos;s bill amount before marking it paid.
+          </p>
+          <input
+            type="number"
+            step="0.01"
+            className={ui.input}
+            placeholder="₹ Amount"
+            value={variableAmountInput}
+            onChange={(e) => setVariableAmountInput(e.target.value)}
+            autoFocus
+            required
+          />
+          <button type="submit" className={`${ui.btnPrimary} py-2.5`}>
+            Save Amount
+          </button>
+        </form>
+      </Modal>
+
+      {/* Bill Payment History Modal */}
+      <Modal
+        isOpen={!!historyTargetBill}
+        onClose={() => setHistoryTargetBill(null)}
+        title={`Payment history · ${historyTargetBill?.name || ''}`}
+        size="md"
+      >
+        {loadingHistory ? (
+          <p className="text-[12.5px] text-sage-gray text-center py-6">Loading history...</p>
+        ) : historyItems.length === 0 ? (
+          <p className="text-[12.5px] text-sage-gray text-center py-6">No payments recorded yet.</p>
+        ) : (
+          <div className="rounded-xl border border-border overflow-hidden divide-y divide-border">
+            {historyItems.map((h) => (
+              <div key={h.id} className="p-3 bg-card flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[13px] font-semibold text-charcoal">
+                    {h.cycleKey} · Paid by {h.paidByName}
+                  </p>
+                  <p className="text-[11px] text-sage-gray">
+                    {new Date(h.paidAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                    {h.note ? ` · "${h.note}"` : ''}
+                    {h.linkedExpenseId ? ' · Linked to Expenses' : ''}
+                  </p>
+                </div>
+                <div className="text-right shrink-0">
+                  <p className="text-[13px] font-bold text-charcoal">{formatCurrency(h.amount)}</p>
+                  <span
+                    className={`text-[10px] font-bold uppercase ${
+                      h.status === 'paid' ? 'text-success' : 'text-sage-gray line-through'
+                    }`}
+                  >
+                    {h.status}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

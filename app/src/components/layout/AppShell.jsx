@@ -9,6 +9,7 @@ import {
   Users,
   Bell,
   Zap,
+  Building2,
   UtensilsCrossed,
   CalendarDays,
   MoreHorizontal,
@@ -27,12 +28,13 @@ const MOBILE_PRIMARY_NAV = [
   { path: '/chores', label: 'Chores', Icon: CheckSquare },
 ];
 
-const MORE_MENU_ROUTES = ['/meals', '/shopping', '/people', '/calendar', '/profile'];
+const MORE_MENU_ROUTES = ['/rent', '/meals', '/shopping', '/calendar', '/people', '/profile'];
 
 const DESKTOP_NAV_ITEMS = [
   { path: '/', label: 'Home', Icon: Home },
   { path: '/expenses', label: 'Expenses', Icon: Receipt },
   { path: '/bills', label: 'Bills', Icon: Zap },
+  { path: '/rent', label: 'Rent', Icon: Building2 },
   { path: '/meals', label: 'Meals', Icon: UtensilsCrossed },
   { path: '/chores', label: 'Chores', Icon: CheckSquare },
   { path: '/shopping', label: 'Shopping', Icon: ShoppingCart },
@@ -194,6 +196,7 @@ export default function AppShell({ children }) {
               </div>
               <div className="grid grid-cols-3 gap-2 mb-2">
                 {[
+                  { path: '/rent', label: 'Rent', Icon: Building2 },
                   { path: '/meals', label: 'Meals', Icon: UtensilsCrossed },
                   { path: '/shopping', label: 'Shopping', Icon: ShoppingCart },
                   { path: '/calendar', label: 'Calendar', Icon: CalendarDays },

@@ -17,6 +17,7 @@ import notificationRoutes from './routes/notification.routes.js';
 import settlementRoutes from './routes/settlement.routes.js';
 import mealRoutes from './routes/meal.routes.js';
 import awayRoutes from './routes/away.routes.js';
+import rentRoutes from './routes/rent.routes.js';
 
 export function createApp() {
   const app = express();
@@ -67,6 +68,7 @@ export function createApp() {
   app.use('/api/notifications', notificationRoutes);
   app.use('/api/meals', mealRoutes);
   app.use('/api/away', awayRoutes);
+  app.use('/api/rent', rentRoutes);
 
   // Health check
   app.get('/api/health', (_req, res) => {

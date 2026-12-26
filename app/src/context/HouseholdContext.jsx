@@ -908,6 +908,9 @@ export function HouseholdProvider({ children }) {
       const created = await api.post('/bills', {
         name: bill.name,
         amount: bill.amount,
+        amountPaise: bill.amountPaise,
+        billingType: bill.billingType || 'fixed',
+        needsAmount: Boolean(bill.needsAmount),
         due: bill.due,
         dueDate: bill.dueDate,
         daysLeft: bill.daysLeft,

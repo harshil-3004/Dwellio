@@ -76,6 +76,18 @@ export const updateMemberRole = catchAsync(async (req, res) => {
   res.status(200).json({ success: true, data: { members } });
 });
 
+export const updateMemberMoveDates = catchAsync(async (req, res) => {
+  const householdId = resolveAuthorizedHouseholdId(req);
+  const members = await householdService.updateMemberMoveDates(
+    householdId,
+    req.params.userId,
+    { moveInDate: req.body.moveInDate, moveOutDate: req.body.moveOutDate },
+    req.user._id,
+    req.emitSocket
+  );
+  res.status(200).json({ success: true, data: { members } });
+});
+
 export const getBalances = catchAsync(async (req, res) => {
   const householdId = resolveAuthorizedHouseholdId(req, { allowEmpty: true });
   if (!householdId) {

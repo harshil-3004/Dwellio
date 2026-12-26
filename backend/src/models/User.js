@@ -55,6 +55,14 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: Date.now,
     },
+    moveInDate: {
+      type: String,
+      default: null,
+    },
+    moveOutDate: {
+      type: String,
+      default: null,
+    },
     theme: {
       type: String,
       enum: ['light', 'dark'],

@@ -9,6 +9,7 @@ import { ui } from './utils/styles';
 import Home from './pages/Home';
 import Expenses from './pages/Expenses';
 import Bills from './pages/Bills';
+import Rent from './pages/Rent';
 import Meals from './pages/Meals';
 import Chores from './pages/Chores';
 import Shopping from './pages/Shopping';
@@ -108,6 +109,7 @@ export default function App() {
         <Route path="/" element={<ProtectedRoute><PageTransition><Home /></PageTransition></ProtectedRoute>} />
         <Route path="/expenses" element={<ProtectedRoute><PageTransition><Expenses /></PageTransition></ProtectedRoute>} />
         <Route path="/bills" element={<ProtectedRoute><PageTransition><Bills /></PageTransition></ProtectedRoute>} />
+        <Route path="/rent" element={<ProtectedRoute><PageTransition><Rent /></PageTransition></ProtectedRoute>} />
         <Route path="/meals" element={<ProtectedRoute><PageTransition><Meals /></PageTransition></ProtectedRoute>} />
         <Route path="/chores" element={<ProtectedRoute><PageTransition><Chores /></PageTransition></ProtectedRoute>} />
         <Route path="/shopping" element={<ProtectedRoute><PageTransition><Shopping /></PageTransition></ProtectedRoute>} />

@@ -70,6 +70,17 @@ router.patch(
   validate,
   ctrl.updateMemberRole
 );
+router.patch(
+  '/:id/members/:userId/move-dates',
+  validateHouseholdParam,
+  validateObjectId('userId'),
+  [
+    body('moveInDate').optional({ nullable: true }).isString(),
+    body('moveOutDate').optional({ nullable: true }).isString(),
+  ],
+  validate,
+  ctrl.updateMemberMoveDates
+);
 
 // Balance & Settlement routes
 router.get('/:id/balances', validateHouseholdParam, ctrl.getBalances);
