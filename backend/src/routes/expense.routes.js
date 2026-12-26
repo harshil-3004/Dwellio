@@ -20,6 +20,7 @@ router.post(
     body('category').optional().isIn(EXPENSE_CATEGORIES).withMessage('Invalid category'),
     body('splitType').optional().isIn(['equal', 'custom', 'exact', 'percentage', 'shares']).withMessage('Invalid split type'),
     body('receipt').optional({ nullable: true }).isString(),
+    body('date').optional({ nullable: true }).isString().matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Date must be YYYY-MM-DD'),
   ],
   validate,
   ctrl.create
@@ -35,6 +36,7 @@ router.put(
     body('category').optional().isIn(EXPENSE_CATEGORIES).withMessage('Invalid category'),
     body('splitType').optional().isIn(['equal', 'custom', 'exact', 'percentage', 'shares']).withMessage('Invalid split type'),
     body('receipt').optional({ nullable: true }).isString(),
+    body('date').optional({ nullable: true }).isString().matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Date must be YYYY-MM-DD'),
   ],
   validate,
   ctrl.update

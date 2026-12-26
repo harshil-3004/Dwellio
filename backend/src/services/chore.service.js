@@ -4,6 +4,7 @@ import Household from '../models/Household.js';
 import AppError from '../utils/AppError.js';
 import { createActivity } from './activity.service.js';
 import { fanOutNotification } from './notification.service.js';
+import { getAvailableAssigneeForDate } from './away.service.js';
 
 const CHORE_POPULATE = [
   { path: 'assignee', select: 'name color avatar' },
@@ -95,12 +96,23 @@ export async function addChore({
   const effectivePool =
     rotate && normalizedPool.length === 0 ? memberIds : normalizedPool;
 
+  const targetDueDate = dueDate || new Date().toISOString().split('T')[0];
+  const candidatePool = effectivePool.length > 0 ? effectivePool : memberIds;
+  // Reassign to the next available member if the chosen assignee is away on dueDate (or null if all away)
+  const finalAssigneeId = await getAvailableAssigneeForDate(
+    householdId,
+    candidatePool,
+    resolvedAssigneeId,
+    targetDueDate,
+    { keepPreferredFirst: true }
+  );
+
   const chore = await Chore.create({
     label: label.trim(),
-    assignee: resolvedAssigneeId,
+    assignee: finalAssigneeId,
     creator: creatorId,
     section: section || 'today',
-    dueDate: dueDate || new Date().toISOString().split('T')[0],
+    dueDate: targetDueDate,
     frequency: validFrequency,
     rotate: Boolean(rotate),
     rotationPool: effectivePool,
@@ -108,15 +120,22 @@ export async function addChore({
   });
 
   await createActivity({
-    text: `${creator.name} added chore "${chore.label}"`,
+    text: finalAssigneeId
+      ? `${creator.name} added chore "${chore.label}"`
+      : `${creator.name} added unassigned chore "${chore.label}" (everyone is away)`,
     actorId: creatorId,
     type: 'chore',
     householdId,
   });
 
-  const isDirectAssignment = resolvedAssigneeId !== creatorId.toString();
+  const isDirectAssignment = Boolean(finalAssigneeId && finalAssigneeId !== creatorId.toString());
+  const finalAssignee = finalAssigneeId
+    ? finalAssigneeId === resolvedAssigneeId
+      ? assignee
+      : await User.findById(finalAssigneeId)
+    : null;
 
-  if (isDirectAssignment) {
+  if (isDirectAssignment && finalAssignee) {
     await fanOutNotification({
       actorId: creatorId,
       actorName: creator.name,
@@ -127,13 +146,13 @@ export async function addChore({
       entityId: chore._id.toString(),
       entityType: 'chore',
       actionUrl: '/chores',
-      targetRecipientIds: [resolvedAssigneeId],
-      metadata: { label: chore.label, assignee: assignee.name },
+      targetRecipientIds: [finalAssigneeId],
+      metadata: { label: chore.label, assignee: finalAssignee.name },
       emitSocket,
     });
 
     const otherMembers = household.members.filter(
-      (m) => m.toString() !== creatorId.toString() && m.toString() !== resolvedAssigneeId
+      (m) => m.toString() !== creatorId.toString() && m.toString() !== finalAssigneeId
     );
     if (otherMembers.length > 0) {
       await fanOutNotification({
@@ -142,12 +161,12 @@ export async function addChore({
         householdId,
         type: 'chore',
         title: `🧹 ${creator.name} created a chore`,
-        message: `${chore.label} · Assigned to ${assignee.name}`,
+        message: `${chore.label} · Assigned to ${finalAssignee.name}`,
         entityId: chore._id.toString(),
         entityType: 'chore',
         actionUrl: '/chores',
         targetRecipientIds: otherMembers,
-        metadata: { label: chore.label, assignee: assignee.name },
+        metadata: { label: chore.label, assignee: finalAssignee.name },
         emitSocket,
       });
     }
@@ -158,7 +177,9 @@ export async function addChore({
       householdId,
       type: 'chore',
       title: `🧹 ${creator.name} created a chore`,
-      message: `${chore.label} · Added to flat chores list`,
+      message: finalAssigneeId
+        ? `${chore.label} · Added to flat chores list`
+        : `${chore.label} · Left unassigned (all members away)`,
       entityId: chore._id.toString(),
       entityType: 'chore',
       actionUrl: '/chores',
@@ -259,13 +280,22 @@ export async function toggleChore(choreId, userId, householdId, emitSocket) {
         ? chore.rotationPool.map((id) => id.toString()).filter((id) => activeMembers.includes(id))
         : activeMembers;
 
-    const nextAssigneeId = chore.rotate
+    const nextDueDate = computeNextDueDateStr(chore.dueDate, chore.frequency);
+    const preferredNext = chore.rotate
       ? getNextRotationAssigneeId(pool, chore.assignee, userId)
       : activeMembers.includes(chore.assignee?.toString())
       ? chore.assignee.toString()
       : userId.toString();
 
-    const nextDueDate = computeNextDueDateStr(chore.dueDate, chore.frequency);
+    // Respect Away Mode on nextDueDate; leave unassigned (null) if nobody in pool is available
+    const nextAssigneeId = await getAvailableAssigneeForDate(
+      householdId,
+      pool.length > 0 ? pool : activeMembers,
+      preferredNext,
+      nextDueDate,
+      { keepPreferredFirst: true }
+    );
+
     const createdNext = await Chore.create({
       label: chore.label,
       assignee: nextAssigneeId,
@@ -366,7 +396,8 @@ export async function deleteChore(choreId, userId, householdId, emitSocket) {
 function formatChoreForFrontend(doc) {
   const json = doc.toJSON();
   json.assignee = doc.assignee?.name || 'Unassigned';
-  json.assigneeId = doc.assignee?._id || doc.assignee;
+  json.assigneeId = doc.assignee?._id || doc.assignee || null;
+  json.unassigned = !doc.assignee;
   json.creator = doc.creator?.name || 'Former Member';
   json.creatorId = doc.creator?._id || doc.creator;
   json.completedBy = doc.completedBy?.name || null;

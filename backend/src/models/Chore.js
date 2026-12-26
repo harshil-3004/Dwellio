@@ -10,7 +10,7 @@ const choreSchema = new mongoose.Schema(
     assignee: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: [true, 'Assignee is required'],
+      default: null,
     },
     creator: {
       type: mongoose.Schema.Types.ObjectId,

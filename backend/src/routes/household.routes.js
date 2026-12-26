@@ -83,5 +83,12 @@ router.get(
 router.get('/:id/settlement-plan', validateHouseholdParam, ctrl.getSettlementPlan);
 router.post('/:id/smart-settle', validateHouseholdParam, ctrl.executeSmartSettle);
 router.patch('/:id/smart-settlement-toggle', validateHouseholdParam, ctrl.toggleSmartSettlement);
+router.patch(
+  '/:id/away-settings',
+  validateHouseholdParam,
+  [body('categorySkipAway').isObject().withMessage('categorySkipAway object is required')],
+  validate,
+  ctrl.updateAwaySettings
+);
 
 export default router;

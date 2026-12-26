@@ -8,6 +8,7 @@ import {
   explainBalance as explainBalanceService,
 } from '../services/balance.service.js';
 import { executeSmartSettlementPlan } from '../services/settlement.service.js';
+import { updateCategorySkipAway as updateCategorySkipAwayService } from '../services/away.service.js';
 
 /**
  * Resolve household ID ('current' or explicit ID) and enforce membership authorization.
@@ -163,4 +164,15 @@ export const toggleSmartSettlement = catchAsync(async (req, res) => {
     success: true,
     data: { smartSettlementEnabled: household.smartSettlementEnabled },
   });
+});
+
+export const updateAwaySettings = catchAsync(async (req, res) => {
+  const householdId = resolveAuthorizedHouseholdId(req);
+  const categorySkipAway = await updateCategorySkipAwayService({
+    householdId,
+    requestingUser: req.user,
+    categorySkipAway: req.body.categorySkipAway,
+    emitSocket: req.emitSocket,
+  });
+  res.status(200).json({ success: true, data: { categorySkipAway } });
 });

@@ -58,6 +58,7 @@ export function HouseholdProvider({ children }) {
   const [mealSummary, setMealSummary] = useState(null);
   const [activity, setActivity] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
+  const [awayPeriods, setAwayPeriods] = useState([]);
   const [loading, setLoading] = useState(true);
   const [hasHousehold, setHasHousehold] = useState(false);
   const [error, setError] = useState(null);
@@ -166,6 +167,7 @@ export function HouseholdProvider({ children }) {
     setMealSummary(null);
     setActivity([]);
     setAnnouncements([]);
+    setAwayPeriods([]);
     setHasHousehold(false);
   }, []);
 
@@ -182,6 +184,16 @@ export function HouseholdProvider({ children }) {
       inviteCode: hData.inviteCode || null,
       inviteExpiresAt: hData.inviteExpiresAt || null,
       smartSettlementEnabled: !!hData.smartSettlementEnabled,
+      categorySkipAway: hData.categorySkipAway || {
+        Rent: false,
+        Groceries: true,
+        Utilities: false,
+        Internet: false,
+        Food: true,
+        Household: false,
+        Transport: false,
+        Other: false,
+      },
     };
     setHousehold(cleanHousehold);
     setHouseRules(hData.houseRules || []);
@@ -249,6 +261,7 @@ export function HouseholdProvider({ children }) {
           mealSumData,
           actData,
           annData,
+          awayData,
         ] = await Promise.all([
           api.get('/expenses').catch(() => []),
           api.get('/recurring-expenses').catch(() => []),
@@ -262,6 +275,7 @@ export function HouseholdProvider({ children }) {
           api.get('/meals/summary').catch(() => null),
           api.get('/activity').catch(() => []),
           api.get('/announcements').catch(() => []),
+          api.get('/away').catch(() => []),
         ]);
 
         setExpenses(expData || []);
@@ -276,6 +290,7 @@ export function HouseholdProvider({ children }) {
         if (mealSumData) setMealSummary(mealSumData);
         setActivity(actData || []);
         setAnnouncements(annData || []);
+        setAwayPeriods(awayData || []);
 
         writeJsonStorage(cacheKeyForUser(currentUserId), {
           cachedAt: Date.now(),
@@ -521,6 +536,18 @@ export function HouseholdProvider({ children }) {
       setAnnouncements((prev) => prev.filter((a) => a.id !== id));
     };
 
+    const handleAwayCreated = (item) => {
+      setAwayPeriods((prev) => [item, ...prev.filter((a) => a.id !== item.id)]);
+    };
+
+    const handleAwayUpdated = (item) => {
+      setAwayPeriods((prev) => prev.map((a) => (a.id === item.id ? item : a)));
+    };
+
+    const handleAwayCancelled = ({ id }) => {
+      setAwayPeriods((prev) => prev.filter((a) => a.id !== id));
+    };
+
     const handleMealUpdated = (updatedMeal) => {
       setMeals((prev) => {
         const exists = prev.some((m) => m.id === updatedMeal.id);
@@ -604,6 +631,9 @@ export function HouseholdProvider({ children }) {
     socket.on('announcement:posted', handleAnnouncementPosted);
     socket.on('announcement:updated', handleAnnouncementUpdated);
     socket.on('announcement:deleted', handleAnnouncementDeleted);
+    socket.on('away:created', handleAwayCreated);
+    socket.on('away:updated', handleAwayUpdated);
+    socket.on('away:cancelled', handleAwayCancelled);
     socket.on('meal:updated', handleMealUpdated);
     socket.on('household:updated', handleHouseholdUpdated);
     socket.on('household:member_joined', handleMemberJoined);
@@ -639,6 +669,9 @@ export function HouseholdProvider({ children }) {
       socket.off('announcement:posted', handleAnnouncementPosted);
       socket.off('announcement:updated', handleAnnouncementUpdated);
       socket.off('announcement:deleted', handleAnnouncementDeleted);
+      socket.off('away:created', handleAwayCreated);
+      socket.off('away:updated', handleAwayUpdated);
+      socket.off('away:cancelled', handleAwayCancelled);
       socket.off('meal:updated', handleMealUpdated);
       socket.off('household:updated', handleHouseholdUpdated);
       socket.off('household:member_joined', handleMemberJoined);
@@ -661,6 +694,7 @@ export function HouseholdProvider({ children }) {
         participantIds: expense.participantIds || [],
         shares: expense.shares || null,
         receipt: expense.receipt ?? null,
+        date: expense.date || undefined,
         clientRequestId,
       });
 
@@ -1035,6 +1069,37 @@ export function HouseholdProvider({ children }) {
     setAnnouncements((prev) => prev.filter((a) => a.id !== id));
   }, []);
 
+  // ─── AWAY MODE ─────────────────────────────────────────
+  const addAwayPeriod = useCallback(async (payload) => {
+    const created = await api.post('/away', payload);
+    setAwayPeriods((prev) => [created, ...prev.filter((a) => a.id !== created.id)]);
+    return created;
+  }, []);
+
+  const updateAwayPeriod = useCallback(async (id, payload) => {
+    const updated = await api.put(`/away/${id}`, payload);
+    setAwayPeriods((prev) => prev.map((a) => (a.id === id ? updated : a)));
+    return updated;
+  }, []);
+
+  const cancelAwayPeriod = useCallback(async (id) => {
+    await api.delete(`/away/${id}`);
+    setAwayPeriods((prev) => prev.filter((a) => a.id !== id));
+  }, []);
+
+  const updateCategorySkipAway = useCallback(
+    async (categorySkipAway) => {
+      const hId = household?.id;
+      if (!hId) throw new Error('No household ID available');
+      const res = await api.patch(`/households/${hId}/away-settings`, { categorySkipAway });
+      if (res?.categorySkipAway) {
+        setHousehold((prev) => (prev ? { ...prev, categorySkipAway: res.categorySkipAway } : prev));
+      }
+      return res?.categorySkipAway;
+    },
+    [household?.id]
+  );
+
   // ─── HOUSEHOLD MGMT ───────────────────────────────────
   const createHousehold = useCallback(
     async (payload) => {
@@ -1135,6 +1200,7 @@ export function HouseholdProvider({ children }) {
         mealSummary,
         activity,
         announcements,
+        awayPeriods,
         loading,
         hasHousehold,
         error,
@@ -1178,6 +1244,10 @@ export function HouseholdProvider({ children }) {
         pinAnnouncement,
         voteAnnouncement,
         deleteAnnouncement,
+        addAwayPeriod,
+        updateAwayPeriod,
+        cancelAwayPeriod,
+        updateCategorySkipAway,
         createHousehold,
         joinHousehold,
         updateHousehold,

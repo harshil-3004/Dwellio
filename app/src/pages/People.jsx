@@ -26,6 +26,7 @@ import { useToast } from '../context/ToastContext';
 import Avatar from '../components/ui/Avatar';
 import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
+import AwayModePanel from '../components/ui/AwayModePanel';
 import { formatCurrency } from '../utils/formatCurrency';
 import { ui } from '../utils/styles';
 
@@ -454,6 +455,10 @@ export default function People() {
               </div>
             );
           })}
+        </motion.div>
+
+        <motion.div variants={fadeUp}>
+          <AwayModePanel />
         </motion.div>
 
         <motion.div variants={fadeUp} className={`${ui.card} mb-2.5`}>

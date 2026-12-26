@@ -304,6 +304,7 @@ export async function addExpense({
   participantIds = [],
   shares: providedShares = null,
   receipt = null,
+  date = null,
   clientRequestId = null,
   householdId,
   emitSocket,
@@ -358,6 +359,11 @@ export async function addExpense({
     fieldLabel: 'Receipt image',
   }) || null;
 
+  const expenseDate =
+    typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)
+      ? date
+      : new Date().toISOString().split('T')[0];
+
   const expense = await Expense.create({
     title: title.trim(),
     description: description ? description.trim() : '',
@@ -370,6 +376,7 @@ export async function addExpense({
     shares: finalShares,
     participants: distinctParticipants,
     receipt: cleanReceipt,
+    date: expenseDate,
     clientRequestId,
     status: 'active',
     household: householdId,

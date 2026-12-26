@@ -27,7 +27,7 @@ export const getAll = catchAsync(async (req, res) => {
 
 export const create = catchAsync(async (req, res) => {
   const householdId = getHouseholdId(req);
-  const { title, description, category, amount, amountPaise, payerId, splitType, participantIds, shares, receipt } =
+  const { title, description, category, amount, amountPaise, payerId, splitType, participantIds, shares, receipt, date } =
     req.body;
   const clientRequestId = req.headers['x-idempotency-key'] || req.body.clientRequestId;
 
@@ -43,6 +43,7 @@ export const create = catchAsync(async (req, res) => {
     participantIds: participantIds || [],
     shares,
     receipt: receipt || null,
+    date: date || null,
     clientRequestId,
     householdId,
     emitSocket: req.emitSocket,

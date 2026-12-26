@@ -259,10 +259,10 @@ function ChoreItem({ chore, onToggle, onEdit, onDelete, canModify, currentUserId
           </span>
         )}
       </div>
-      <span className="text-[11px] text-sage-gray mr-1 shrink-0">
-        {isAssignedToUser ? 'You' : chore.assignee}
+      <span className={`text-[11px] mr-1 shrink-0 ${chore.unassigned || !chore.assigneeId ? 'text-warning font-semibold' : 'text-sage-gray'}`}>
+        {chore.unassigned || !chore.assigneeId ? 'Unassigned' : isAssignedToUser ? 'You' : chore.assignee}
       </span>
-      <Avatar name={chore.assignee || 'Roommate'} size="xs" />
+      <Avatar name={chore.unassigned || !chore.assigneeId ? '?' : chore.assignee || 'Roommate'} size="xs" />
       {canModify && (
         <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
           <button

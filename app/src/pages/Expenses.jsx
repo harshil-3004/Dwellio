@@ -53,9 +53,20 @@ function getMonthRange(monthOffset = 0) {
 
 const PAYMENT_METHODS = ['UPI', 'Cash', 'Bank Transfer', 'Other'];
 
+const DEFAULT_CATEGORY_SKIP_AWAY = {
+  Rent: false,
+  Groceries: true,
+  Utilities: false,
+  Internet: false,
+  Food: true,
+  Household: false,
+  Transport: false,
+  Other: false,
+};
+
 // ─── ADD / EDIT EXPENSE MODAL ───────────────────────────────
 function ExpenseFormModal({ isOpen, onClose, onSave, expenseToEdit = null }) {
-  const { members } = useHousehold();
+  const { household, members, awayPeriods } = useHousehold();
   const { user } = useAuth();
   const toast = useToast();
 
@@ -71,6 +82,7 @@ function ExpenseFormModal({ isOpen, onClose, onSave, expenseToEdit = null }) {
 
   const getMemberId = (m) => (m.id || m._id || m.name).toString();
   const allMemberIds = memberList.map(getMemberId);
+  const categorySkipAway = household?.categorySkipAway || DEFAULT_CATEGORY_SKIP_AWAY;
 
   const initialExactShares = () => {
     if (!expenseToEdit) return {};
@@ -98,7 +110,9 @@ function ExpenseFormModal({ isOpen, onClose, onSave, expenseToEdit = null }) {
   const [title, setTitle] = useState(expenseToEdit?.title || '');
   const [description, setDescription] = useState(expenseToEdit?.description || '');
   const [category, setCategory] = useState(expenseToEdit?.category || 'Other');
+  const [expenseDate, setExpenseDate] = useState(expenseToEdit?.date || getLocalDateStr(0));
   const [amount, setAmount] = useState(expenseToEdit?.amount ? String(expenseToEdit.amount) : '');
+  const [participantsManuallyChanged, setParticipantsManuallyChanged] = useState(Boolean(expenseToEdit));
   const [paidById, setPaidById] = useState(
     expenseToEdit
       ? (expenseToEdit.payerId || currentUserId || allMemberIds[0] || '').toString()
@@ -126,10 +140,45 @@ function ExpenseFormModal({ isOpen, onClose, onSave, expenseToEdit = null }) {
   const [errors, setErrors] = useState({});
 
   function toggleParticipant(id) {
+    setParticipantsManuallyChanged(true);
     setParticipantIds((prev) =>
       prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]
     );
     setErrors((prev) => ({ ...prev, participants: null, split: null }));
+  }
+
+  const awayOnExpenseDate = useMemo(() => {
+    const map = {};
+    for (const p of awayPeriods || []) {
+      if (p.status !== 'active') continue;
+      if (p.startDate <= expenseDate && p.endDate >= expenseDate) {
+        map[p.userId] = p;
+      }
+    }
+    return map;
+  }, [awayPeriods, expenseDate]);
+
+  const skippedByAwayRule = useMemo(() => {
+    if (expenseToEdit || !categorySkipAway[category]) return [];
+    return memberList
+      .filter((m) => awayOnExpenseDate[getMemberId(m)])
+      .map((m) => awayOnExpenseDate[getMemberId(m)]);
+  }, [expenseToEdit, category, categorySkipAway, memberList, awayOnExpenseDate]);
+
+  function applyAwayPreset(nextDate, nextCategory) {
+    if (expenseToEdit || participantsManuallyChanged) return;
+    const shouldSkip = Boolean(categorySkipAway[nextCategory]);
+    if (!shouldSkip) {
+      setParticipantIds(allMemberIds);
+      return;
+    }
+    const available = allMemberIds.filter(
+      (id) =>
+        !(awayPeriods || []).some(
+          (p) => p.status === 'active' && p.userId === id && p.startDate <= nextDate && p.endDate >= nextDate
+        )
+    );
+    setParticipantIds(available.length > 0 ? available : allMemberIds);
   }
 
   function handleCustomShareChange(id, val) {
@@ -289,6 +338,7 @@ function ExpenseFormModal({ isOpen, onClose, onSave, expenseToEdit = null }) {
         participantIds: activeParticipantIds,
         shares: sharesPayload,
         receipt,
+        date: expenseDate,
       };
       if (expenseToEdit?.id) {
         payload.id = expenseToEdit.id;
@@ -352,7 +402,10 @@ function ExpenseFormModal({ isOpen, onClose, onSave, expenseToEdit = null }) {
                 <button
                   key={c}
                   type="button"
-                  onClick={() => setCategory(c)}
+                  onClick={() => {
+                    setCategory(c);
+                    applyAwayPreset(expenseDate, c);
+                  }}
                   className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
                     active ? 'border-transparent text-white' : 'bg-secondary text-charcoal border-border hover:border-forest'
                   }`}
@@ -365,6 +418,20 @@ function ExpenseFormModal({ isOpen, onClose, onSave, expenseToEdit = null }) {
             })}
           </div>
         </div>
+      </div>
+
+      <div className={ui.formGroup}>
+        <label className={ui.label}>Expense Date</label>
+        <input
+          type="date"
+          className={ui.input}
+          value={expenseDate}
+          onChange={(e) => {
+            const val = e.target.value;
+            setExpenseDate(val);
+            applyAwayPreset(val, category);
+          }}
+        />
       </div>
 
       <div className={ui.formGroup}>
@@ -486,6 +553,36 @@ function ExpenseFormModal({ isOpen, onClose, onSave, expenseToEdit = null }) {
             );
           })}
         </div>
+
+        {skippedByAwayRule.length > 0 && !participantsManuallyChanged && (
+          <div className="px-3 py-2 bg-warning/10 border border-warning/25 rounded-lg text-[11.5px] text-charcoal mt-2 flex items-center justify-between gap-2 flex-wrap">
+            <span>
+              Skipped{' '}
+              <strong>{skippedByAwayRule.map((p) => p.userName).join(', ')}</strong> (away on {expenseDate}
+              {skippedByAwayRule[0]?.note ? `: ${skippedByAwayRule[0].note}` : ''})
+            </span>
+            <button
+              type="button"
+              className="text-[11px] font-semibold text-forest hover:underline cursor-pointer"
+              onClick={() => {
+                setParticipantsManuallyChanged(true);
+                setParticipantIds(allMemberIds);
+              }}
+            >
+              Include all
+            </button>
+          </div>
+        )}
+
+        {!expenseToEdit && !categorySkipAway[category] && Object.keys(awayOnExpenseDate).length > 0 && (
+          <p className="text-[11px] text-sage-gray mt-1.5">
+            Away on {expenseDate}:{' '}
+            {Object.values(awayOnExpenseDate)
+              .map((p) => p.userName)
+              .join(', ')}{' '}
+            — kept included for {category}. Tap chips above to override.
+          </p>
+        )}
 
         {splitType === 'equal' && (
           <div className="px-3 py-2 bg-secondary rounded-lg text-[12px] text-sage-gray mt-2">

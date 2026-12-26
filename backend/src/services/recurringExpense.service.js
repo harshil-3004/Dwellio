@@ -3,6 +3,7 @@ import Household from '../models/Household.js';
 import User from '../models/User.js';
 import AppError from '../utils/AppError.js';
 import { addExpense, computeFinalShares } from './expense.service.js';
+import { getAwayMemberMapForDate, getEffectiveCategorySkipAway } from './away.service.js';
 import {
   advanceDateByFrequency as advanceDateByFrequencyUtil,
   normalizeAnchorDay,
@@ -161,7 +162,16 @@ export async function triggerRecurringExpense(id, userId, householdId, emitSocke
   if (!item) throw new AppError('Recurring expense not found.', 404);
 
   const splitType = item.splitType || 'equal';
+  const expenseDateStr = new Date(item.nextDueDate || Date.now()).toISOString().split('T')[0];
+
+  const household = await Household.findById(householdId);
+  const skipAwayMap = getEffectiveCategorySkipAway(household);
+  const shouldSkipAway = Boolean(skipAwayMap[item.category || 'Other']);
+  const awayMap = shouldSkipAway ? await getAwayMemberMapForDate(householdId, expenseDateStr) : new Map();
+
+  let participantIds = (item.participants || []).map((p) => p.toString());
   let sharesPayload = null;
+  let skippedNames = [];
 
   if (splitType !== 'equal') {
     if (!Array.isArray(item.shares) || item.shares.length === 0) {
@@ -170,19 +180,52 @@ export async function triggerRecurringExpense(id, userId, householdId, emitSocke
         400
       );
     }
-    sharesPayload = item.shares.map((s) => ({
+    const rawShares = item.shares.map((s) => ({
       userId: s.user.toString(),
       ...(s.amountPaise !== null && s.amountPaise !== undefined ? { amountPaise: s.amountPaise } : {}),
       ...(s.percentage !== null && s.percentage !== undefined ? { percentage: s.percentage } : {}),
       ...(s.shares !== null && s.shares !== undefined ? { shares: s.shares } : {}),
     }));
+
+    if (shouldSkipAway && awayMap.size > 0 && splitType !== 'exact' && splitType !== 'custom') {
+      const presentShares = rawShares.filter((s) => !awayMap.has(s.userId));
+      if (presentShares.length > 0 && presentShares.length < rawShares.length) {
+        skippedNames = rawShares
+          .filter((s) => awayMap.has(s.userId))
+          .map((s) => awayMap.get(s.userId)?.name || 'Member');
+        if (splitType === 'percentage') {
+          const pctSum = presentShares.reduce((acc, s) => acc + (Number(s.percentage) || 0), 0);
+          sharesPayload = presentShares.map((s) => ({
+            ...s,
+            percentage: pctSum > 0 ? (Number(s.percentage) * 100) / pctSum : 100 / presentShares.length,
+          }));
+        } else {
+          sharesPayload = presentShares;
+        }
+        participantIds = sharesPayload.map((s) => s.userId);
+      } else {
+        sharesPayload = rawShares;
+      }
+    } else {
+      sharesPayload = rawShares;
+    }
+  } else if (shouldSkipAway && awayMap.size > 0) {
+    const present = participantIds.filter((id) => !awayMap.has(id));
+    if (present.length > 0 && present.length < participantIds.length) {
+      skippedNames = participantIds
+        .filter((id) => awayMap.has(id))
+        .map((id) => awayMap.get(id)?.name || 'Member');
+      participantIds = present;
+    }
   }
 
-  const participantIds = (item.participants || []).map((p) => p.toString());
+  const desc = skippedNames.length > 0
+    ? `Recurring (${item.frequency}) · Skipped away: ${skippedNames.join(', ')}`
+    : `Recurring (${item.frequency})`;
 
   const expense = await addExpense({
     title: item.title,
-    description: `Recurring (${item.frequency})`,
+    description: desc,
     category: item.category || 'Other',
     amountPaise: item.amountPaise,
     payerId: item.payer,
@@ -190,6 +233,7 @@ export async function triggerRecurringExpense(id, userId, householdId, emitSocke
     splitType,
     participantIds,
     shares: sharesPayload,
+    date: expenseDateStr,
     householdId,
     emitSocket,
   });
