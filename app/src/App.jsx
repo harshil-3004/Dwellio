@@ -83,10 +83,15 @@ function JoinRedirect() {
   const [searchParams] = useSearchParams();
   const code = searchParams.get('code') || '';
   const { isAuthenticated } = useAuth();
-  if (isAuthenticated) {
-    return <Navigate to={code ? `/onboarding?code=${code}` : '/onboarding'} replace />;
+  if (code && typeof sessionStorage !== 'undefined') {
+    sessionStorage.setItem('dwellio_pending_invite', code);
   }
-  return <Navigate to={code ? `/signup?code=${code}` : '/signup'} replace />;
+  const activeCode =
+    code || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('dwellio_pending_invite') || '' : '');
+  if (isAuthenticated) {
+    return <Navigate to={activeCode ? `/onboarding?code=${encodeURIComponent(activeCode)}` : '/onboarding'} replace />;
+  }
+  return <Navigate to={activeCode ? `/signup?code=${encodeURIComponent(activeCode)}` : '/signup'} replace />;
 }
 
 export default function App() {

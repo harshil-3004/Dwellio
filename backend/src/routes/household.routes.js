@@ -20,7 +20,10 @@ const validateHouseholdParam = [
   validate,
 ];
 
-// All household routes require authentication
+// Public invite preview endpoint (for clear expired/invalid link messages before login)
+router.get('/invite-preview', inviteLimiter, ctrl.previewInvite);
+
+// All household routes below require authentication
 router.use(auth);
 
 router.post(

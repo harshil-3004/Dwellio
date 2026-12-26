@@ -53,6 +53,11 @@ export const generateInvite = catchAsync(async (req, res) => {
   res.status(200).json({ success: true, data: result });
 });
 
+export const previewInvite = catchAsync(async (req, res) => {
+  const result = await householdService.previewInviteCode(req.query.code || '');
+  res.status(200).json({ success: true, data: result });
+});
+
 export const join = catchAsync(async (req, res) => {
   const household = await householdService.joinHousehold(req.user._id, req.body.inviteCode, req.emitSocket);
   res.status(200).json({ success: true, data: household });

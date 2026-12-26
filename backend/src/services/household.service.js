@@ -158,6 +158,43 @@ export async function generateInviteCode(householdId, userId) {
 }
 
 /**
+ * Public invite preview (checks whether an invite code or link token is valid, expired, or invalid).
+ */
+export async function previewInviteCode(inviteCode) {
+  const clean = (inviteCode || '').trim();
+  if (!clean) {
+    return { status: 'invalid', message: 'No invite code provided.' };
+  }
+
+  const household = await Household.findOne({
+    $or: [
+      { inviteCode: clean.toUpperCase() },
+      { inviteToken: clean.toLowerCase() },
+    ],
+  }).select('name shortName inviteExpiresAt');
+
+  if (!household) {
+    return { status: 'invalid', message: 'This invite link or code is not valid.' };
+  }
+
+  const expired = !household.inviteExpiresAt || new Date(household.inviteExpiresAt).getTime() <= Date.now();
+  if (expired) {
+    return {
+      status: 'expired',
+      householdName: household.name,
+      message: `This invite link for "${household.name}" has expired. Ask a flatmate to generate a new invite code.`,
+    };
+  }
+
+  return {
+    status: 'valid',
+    householdName: household.name,
+    shortName: household.shortName,
+    expiresAt: household.inviteExpiresAt,
+  };
+}
+
+/**
  * Join a household via invite code or token.
  */
 export async function joinHousehold(userId, inviteCode, emitSocket) {

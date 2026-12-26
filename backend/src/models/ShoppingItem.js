@@ -13,6 +13,7 @@ const shoppingItemSchema = new mongoose.Schema(
     },
     category: {
       type: String,
+      enum: ['Dairy', 'Bakery', 'Cleaning', 'Produce', 'Personal', 'Grains', 'Beverages', 'Other'],
       default: 'Other',
     },
     addedBy: {
@@ -23,6 +24,19 @@ const shoppingItemSchema = new mongoose.Schema(
     done: {
       type: Boolean,
       default: false,
+    },
+    claimedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    claimedAt: {
+      type: Date,
+      default: null,
+    },
+    claimExpiresAt: {
+      type: Date,
+      default: null,
     },
     household: {
       type: mongoose.Schema.Types.ObjectId,
