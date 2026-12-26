@@ -2,8 +2,13 @@ import catchAsync from '../utils/catchAsync.js';
 import AppError from '../utils/AppError.js';
 import Household from '../models/Household.js';
 import * as householdService from '../services/household.service.js';
-import { calculateHouseholdBalances, calculateSmartSettlementPlan } from '../services/balance.service.js';
+import {
+  calculateHouseholdBalances,
+  calculateSmartSettlementPlan,
+  explainBalance as explainBalanceService,
+} from '../services/balance.service.js';
 import { executeSmartSettlementPlan } from '../services/settlement.service.js';
+import { updateCategorySkipAway as updateCategorySkipAwayService } from '../services/away.service.js';
 
 /**
  * Resolve household ID ('current' or explicit ID) and enforce membership authorization.
@@ -59,6 +64,18 @@ export const removeMember = catchAsync(async (req, res) => {
   res.status(200).json({ success: true, message: 'Member removed.' });
 });
 
+export const updateMemberRole = catchAsync(async (req, res) => {
+  const householdId = resolveAuthorizedHouseholdId(req);
+  const members = await householdService.updateMemberRole(
+    householdId,
+    req.params.userId,
+    req.body.role,
+    req.user._id,
+    req.emitSocket
+  );
+  res.status(200).json({ success: true, data: { members } });
+});
+
 export const getBalances = catchAsync(async (req, res) => {
   const householdId = resolveAuthorizedHouseholdId(req, { allowEmpty: true });
   if (!householdId) {
@@ -83,6 +100,13 @@ export const getBalances = catchAsync(async (req, res) => {
   res.status(200).json({ success: true, data: balances });
 });
 
+export const explainBalance = catchAsync(async (req, res) => {
+  const householdId = resolveAuthorizedHouseholdId(req);
+  const { counterpartyId } = req.query;
+  const explanation = await explainBalanceService(householdId, req.user._id, counterpartyId);
+  res.status(200).json({ success: true, data: explanation });
+});
+
 export const getSettlementPlan = catchAsync(async (req, res) => {
   const householdId = resolveAuthorizedHouseholdId(req, { allowEmpty: true });
   if (!householdId) {
@@ -104,12 +128,14 @@ export const getSettlementPlan = catchAsync(async (req, res) => {
 
 export const executeSmartSettle = catchAsync(async (req, res) => {
   const householdId = resolveAuthorizedHouseholdId(req);
+  const batchClientRequestId = req.headers['x-idempotency-key'] || req.body.clientRequestId || null;
   const settlements = await executeSmartSettlementPlan({
     householdId,
     createdById: req.user._id,
     transactions: req.body.transactions,
     paymentMethod: req.body.paymentMethod || 'UPI',
     note: req.body.note || 'Smart settlement plan',
+    batchClientRequestId,
     emitSocket: req.emitSocket,
   });
   res.status(201).json({ success: true, data: settlements });
@@ -138,4 +164,15 @@ export const toggleSmartSettlement = catchAsync(async (req, res) => {
     success: true,
     data: { smartSettlementEnabled: household.smartSettlementEnabled },
   });
+});
+
+export const updateAwaySettings = catchAsync(async (req, res) => {
+  const householdId = resolveAuthorizedHouseholdId(req);
+  const categorySkipAway = await updateCategorySkipAwayService({
+    householdId,
+    requestingUser: req.user,
+    categorySkipAway: req.body.categorySkipAway,
+    emitSocket: req.emitSocket,
+  });
+  res.status(200).json({ success: true, data: { categorySkipAway } });
 });

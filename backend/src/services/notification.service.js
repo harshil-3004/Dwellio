@@ -1,6 +1,7 @@
 import Notification from '../models/Notification.js';
 import Household from '../models/Household.js';
 import AppError from '../utils/AppError.js';
+import { sendWebPushToUsers } from './push.service.js';
 
 /**
  * Central notification fan-out.
@@ -49,6 +50,7 @@ export async function fanOutNotification({
     chore: 'chore',
     announcement: 'announcement',
     shopping: 'shopping',
+    meal: 'meal',
   };
   const prefKey = prefKeyMap[type];
 
@@ -94,6 +96,17 @@ export async function fanOutNotification({
       emitSocket(notif.recipient.toString(), 'notification:new', populated.toJSON());
     }
   }
+
+  // Trigger background Web Push to subscribed devices
+  sendWebPushToUsers(
+    recipients.map((r) => r._id),
+    {
+      title,
+      message,
+      actionUrl,
+      tag: created[0]?._id?.toString() || `dwellio-${type}`,
+    }
+  ).catch(() => {});
 
   return created;
 }

@@ -40,6 +40,12 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    upiId: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: [80, 'UPI ID cannot exceed 80 characters'],
+    },
     household: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Household',
@@ -60,6 +66,7 @@ const userSchema = new mongoose.Schema(
       chore: { type: Boolean, default: true },
       announcement: { type: Boolean, default: true },
       shopping: { type: Boolean, default: true },
+      meal: { type: Boolean, default: true },
     },
     resetPasswordToken: {
       type: String,
@@ -70,6 +77,23 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
       select: false,
+    },
+    passwordChangedAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
+    isDeleted: {
+      type: Boolean,
+      default: false,
+    },
+    deletedAt: {
+      type: Date,
+      default: null,
     },
   },
   {
@@ -83,6 +107,10 @@ const userSchema = new mongoose.Schema(
         delete ret.password;
         delete ret.resetPasswordToken;
         delete ret.resetPasswordExpires;
+        delete ret.passwordChangedAt;
+        delete ret.tokenVersion;
+        delete ret.isDeleted;
+        delete ret.deletedAt;
         // Format joined as 'Mon YYYY' for frontend compatibility
         if (ret.joined) {
           const d = new Date(ret.joined);

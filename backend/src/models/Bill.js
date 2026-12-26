@@ -53,6 +53,25 @@ const billSchema = new mongoose.Schema(
       type: String,
       default: 'Zap',
     },
+    recurringFrequency: {
+      type: String,
+      enum: ['none', 'weekly', 'monthly', 'quarterly', 'yearly'],
+      default: 'none',
+    },
+    anchorDay: {
+      type: Number,
+      min: 1,
+      max: 31,
+      default: null,
+    },
+    nextCycleCreated: {
+      type: Boolean,
+      default: false,
+    },
+    lastReminderSentAt: {
+      type: Date,
+      default: null,
+    },
     household: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Household',

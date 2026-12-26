@@ -14,6 +14,7 @@ import {
   Megaphone,
   Sparkles,
   CheckCircle2,
+  UtensilsCrossed,
 } from 'lucide-react';
 import { useNotification } from '../../context/NotificationContext';
 import { ui } from '../../utils/styles';
@@ -25,6 +26,7 @@ const TYPE_BG = {
   shopping: 'bg-[#D97757]',
   bill: 'bg-[#D5A34A]',
   announcement: 'bg-[#6B4A8B]',
+  meal: 'bg-[#4A7C6A]',
 };
 
 function formatRelativeTime(timestamp) {
@@ -71,12 +73,23 @@ export default function NotificationCenter() {
     dismissToast,
     nativePermission,
     requestNativePermission,
+    pushSupported,
+    pushSubscribed,
+    subscribeToPush,
   } = useNotification();
 
   const [activeTab, setActiveTab] = useState('all');
   const [showSimulator, setShowSimulator] = useState(false);
 
   const handleEnableNative = async () => {
+    if (pushSupported && !pushSubscribed) {
+      try {
+        await subscribeToPush();
+        return;
+      } catch {
+        // fallback to native permission prompt
+      }
+    }
     await requestNativePermission();
   };
 
@@ -110,6 +123,8 @@ export default function NotificationCenter() {
         return <FileText size={11} />;
       case 'announcement':
         return <Megaphone size={11} />;
+      case 'meal':
+        return <UtensilsCrossed size={11} />;
       default:
         return <Bell size={11} />;
     }
@@ -209,12 +224,12 @@ export default function NotificationCenter() {
                 </div>
               </div>
 
-              {nativePermission !== 'granted' && (
+              {(nativePermission !== 'granted' || (pushSupported && !pushSubscribed)) && (
                 <div className="px-4 py-2.5 bg-terracotta/10 border-b border-border flex items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2 min-w-0 flex-1">
                     <Bell size={14} className="text-terracotta shrink-0" />
                     <p className="text-[11px] text-charcoal m-0 leading-[1.3]">
-                      Enable <strong>real OS banners</strong> on your device
+                      Enable <strong>background push & OS alerts</strong> on this device
                     </p>
                   </div>
                   <button
@@ -227,66 +242,69 @@ export default function NotificationCenter() {
                 </div>
               )}
 
-              <div className="bg-card border-b border-border px-4 py-2">
-                <button
-                  type="button"
-                  className="w-full flex items-center gap-2 px-3 py-2 rounded-[10px] bg-terracotta/10 hover:bg-terracotta/15 text-terracotta text-[12px] font-bold border border-terracotta/20 transition-all duration-150"
-                  onClick={() => setShowSimulator((prev) => !prev)}
-                >
-                  <Sparkles size={14} />
-                  <span className="flex-1 text-left">Simulate Flatmate Activity</span>
-                  <ChevronRight
-                    size={14}
-                    className={`transition-transform duration-200 ${showSimulator ? 'rotate-90' : ''}`}
-                  />
-                </button>
+              {import.meta.env.DEV && (
+                <div className="bg-card border-b border-border px-4 py-2">
+                  <button
+                    type="button"
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-[10px] bg-terracotta/10 hover:bg-terracotta/15 text-terracotta text-[12px] font-bold border border-terracotta/20 transition-all duration-150"
+                    onClick={() => setShowSimulator((prev) => !prev)}
+                  >
+                    <Sparkles size={14} />
+                    <span className="flex-1 text-left">Simulate Flatmate Activity (Dev)</span>
+                    <ChevronRight
+                      size={14}
+                      className={`transition-transform duration-200 ${showSimulator ? 'rotate-90' : ''}`}
+                    />
+                  </button>
 
-                <AnimatePresence>
-                  {showSimulator && (
-                    <motion.div
-                      className="overflow-hidden pt-2.5"
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.2 }}
-                    >
-                      <p className="text-[11px] text-sage-gray mb-2 leading-[1.35]">
-                        Trigger live actions from other flatmates to test real-time notification delivery:
-                      </p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mb-1.5">
-                        {[
-                          { key: 'expense_groceries', text: <>💰 <strong>Aarav</strong> added ₹1,650 Groceries</> },
-                          { key: 'expense_wifi', text: <>💰 <strong>Riya</strong> added ₹999 WiFi</> },
-                          { key: 'chore_assign', text: <>🧹 <strong>Riya</strong> assigned chore to you</> },
-                          { key: 'chore_complete', text: <>🧹 <strong>Dev</strong> completed Trash chore</> },
-                          { key: 'shopping_add', text: <>🛒 <strong>Aarav</strong> added Dishwashing liquid</> },
-                          { key: 'shopping_bought', text: <>🛒 <strong>Dev</strong> bought Eggs & Yogurt</> },
-                          { key: 'bill_paid', text: <>📄 <strong>Aarav</strong> paid Gas Bill</> },
-                          { key: 'announcement', text: <>📢 <strong>Riya</strong> posted notice</> },
-                        ].map((sim) => (
-                          <button
-                            key={sim.key}
-                            type="button"
-                            className="text-left px-2.5 py-[7px] rounded-lg bg-secondary border border-border text-[11px] text-charcoal hover:bg-forest hover:text-white hover:border-forest transition-all duration-150 leading-[1.3]"
-                            onClick={() => simulateActivity(sim.key)}
-                          >
-                            {sim.text}
-                          </button>
-                        ))}
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
+                  <AnimatePresence>
+                    {showSimulator && (
+                      <motion.div
+                        className="overflow-hidden pt-2.5"
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.2 }}
+                      >
+                        <p className="text-[11px] text-sage-gray mb-2 leading-[1.35]">
+                          Trigger local test notifications in development mode:
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mb-1.5">
+                          {[
+                            { key: 'expense_groceries', text: <>💰 <strong>Aarav</strong> added ₹1,650 Groceries</> },
+                            { key: 'expense_wifi', text: <>💰 <strong>Riya</strong> added ₹999 WiFi</> },
+                            { key: 'chore_assign', text: <>🧹 <strong>Riya</strong> assigned chore to you</> },
+                            { key: 'chore_complete', text: <>🧹 <strong>Dev</strong> completed Trash chore</> },
+                            { key: 'shopping_add', text: <>🛒 <strong>Aarav</strong> added Dishwashing liquid</> },
+                            { key: 'shopping_bought', text: <>🛒 <strong>Dev</strong> bought Eggs & Yogurt</> },
+                            { key: 'bill_paid', text: <>📄 <strong>Aarav</strong> paid Gas Bill</> },
+                            { key: 'announcement', text: <>📢 <strong>Riya</strong> posted notice</> },
+                          ].map((sim) => (
+                            <button
+                              key={sim.key}
+                              type="button"
+                              className="text-left px-2.5 py-[7px] rounded-lg bg-secondary border border-border text-[11px] text-charcoal hover:bg-forest hover:text-white hover:border-forest transition-all duration-150 leading-[1.3]"
+                              onClick={() => simulateActivity(sim.key)}
+                            >
+                              {sim.text}
+                            </button>
+                          ))}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              )}
 
               <div className="flex items-center gap-1.5 px-4 py-2.5 bg-card border-b border-border overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {[
                   { key: 'all', label: `All (${notifications.length})` },
                   { key: 'unread', label: 'Unread', badge: unreadCount },
                   { key: 'expense', label: 'Expenses' },
+                  { key: 'bill', label: 'Bills' },
+                  { key: 'meal', label: 'Meals' },
                   { key: 'chore', label: 'Chores' },
                   { key: 'shopping', label: 'Market' },
-                  { key: 'bill', label: 'Bills' },
                 ].map((t) => (
                   <button
                     key={t.key}

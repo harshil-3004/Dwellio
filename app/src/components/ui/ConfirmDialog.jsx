@@ -8,6 +8,7 @@ export default function ConfirmDialog({
   message,
   confirmText = 'Confirm',
   variant = 'danger',
+  confirmDisabled = false,
 }) {
   if (!isOpen) return null;
 
@@ -51,8 +52,10 @@ export default function ConfirmDialog({
               </button>
               <button
                 type="button"
-                className={`px-4 py-2 rounded-[10px] text-[13px] font-semibold transition-all duration-150 ${confirmClass}`}
+                className={`px-4 py-2 rounded-[10px] text-[13px] font-semibold transition-all duration-150 ${confirmClass} disabled:opacity-45 disabled:cursor-not-allowed`}
+                disabled={confirmDisabled}
                 onClick={() => {
+                  if (confirmDisabled) return;
                   onConfirm();
                   onClose();
                 }}

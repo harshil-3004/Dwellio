@@ -10,7 +10,7 @@ const choreSchema = new mongoose.Schema(
     assignee: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: [true, 'Assignee is required'],
+      default: null,
     },
     creator: {
       type: mongoose.Schema.Types.ObjectId,
@@ -29,6 +29,34 @@ const choreSchema = new mongoose.Schema(
     dueDate: {
       type: String,
       default: () => new Date().toISOString().split('T')[0],
+    },
+    frequency: {
+      type: String,
+      enum: ['none', 'daily', 'weekly', 'biweekly'],
+      default: 'none',
+    },
+    rotate: {
+      type: Boolean,
+      default: false,
+    },
+    rotationPool: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+      },
+    ],
+    completedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    completedAt: {
+      type: Date,
+      default: null,
+    },
+    nextInstanceCreated: {
+      type: Boolean,
+      default: false,
     },
     household: {
       type: mongoose.Schema.Types.ObjectId,

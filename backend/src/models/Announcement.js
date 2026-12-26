@@ -12,6 +12,21 @@ const announcementSchema = new mongoose.Schema(
       required: [true, 'Announcement text is required'],
       trim: true,
     },
+    pinned: {
+      type: Boolean,
+      default: false,
+    },
+    poll: {
+      question: { type: String, trim: true, default: '' },
+      multipleChoice: { type: Boolean, default: false },
+      options: [
+        {
+          id: { type: String, required: true },
+          text: { type: String, required: true, trim: true },
+          votes: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+        },
+      ],
+    },
     household: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Household',

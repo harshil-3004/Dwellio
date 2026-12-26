@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -15,6 +15,14 @@ import {
   Repeat,
   Play,
   Pause,
+  BarChart3,
+  Image as ImageIcon,
+  ExternalLink,
+  Download,
+  AlertTriangle,
+  MessageSquare,
+  SlidersHorizontal,
+  HelpCircle,
 } from 'lucide-react';
 import { useHousehold } from '../context/HouseholdContext';
 import { useAuth } from '../context/AuthContext';
@@ -23,15 +31,44 @@ import Avatar from '../components/ui/Avatar';
 import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import EmptyState from '../components/ui/EmptyState';
+import { CategoryBadge } from '../components/expenses/CategoryMeta';
+import { getCategoryColor, renderCategoryIcon } from '../components/expenses/categoryUtils';
+import ExpenseCommentsSection from '../components/expenses/ExpenseCommentsSection';
+import BalanceExplainModal from '../components/expenses/BalanceExplainModal';
 import { formatCurrency } from '../utils/formatCurrency';
+import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_COLORS } from '../utils/constants';
+import { exportRowsToCsv, readImageFileAsCompressedDataUrl, getLocalDateStr } from '../utils/helpers';
 import { ui } from '../utils/styles';
+
+function getMonthRange(monthOffset = 0) {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = now.getMonth() + monthOffset;
+  const start = new Date(y, m, 1);
+  const end = new Date(y, m + 1, 0);
+  const fmt = (d) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return { from: fmt(start), to: fmt(end) };
+}
 
 const PAYMENT_METHODS = ['UPI', 'Cash', 'Bank Transfer', 'Other'];
 
+const DEFAULT_CATEGORY_SKIP_AWAY = {
+  Rent: false,
+  Groceries: true,
+  Utilities: false,
+  Internet: false,
+  Food: true,
+  Household: false,
+  Transport: false,
+  Other: false,
+};
+
 // ─── ADD / EDIT EXPENSE MODAL ───────────────────────────────
 function ExpenseFormModal({ isOpen, onClose, onSave, expenseToEdit = null }) {
-  const { members } = useHousehold();
+  const { household, members, awayPeriods } = useHousehold();
   const { user } = useAuth();
+  const toast = useToast();
 
   const currentUserName = user?.name || 'You';
   const currentUserId = (user?.id || user?._id || '').toString();
@@ -43,76 +80,105 @@ function ExpenseFormModal({ isOpen, onClose, onSave, expenseToEdit = null }) {
     [members, currentUserId, currentUserName]
   );
 
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [amount, setAmount] = useState('');
-  const [paidById, setPaidById] = useState('');
-  const [splitType, setSplitType] = useState('equal');
-  const [participantIds, setParticipantIds] = useState([]);
-  const [customShares, setCustomShares] = useState({});
-  const [percentageShares, setPercentageShares] = useState({});
+  const getMemberId = (m) => (m.id || m._id || m.name).toString();
+  const allMemberIds = memberList.map(getMemberId);
+  const categorySkipAway = household?.categorySkipAway || DEFAULT_CATEGORY_SKIP_AWAY;
+
+  const initialExactShares = () => {
+    if (!expenseToEdit) return {};
+    const exactMap = {};
+    (expenseToEdit.shares || []).forEach((s) => {
+      const uid = (s.userId || s.user).toString();
+      exactMap[uid] = String(s.amount ?? (s.amountPaise || 0) / 100);
+    });
+    return exactMap;
+  };
+
+  const initialPctShares = () => {
+    if (!expenseToEdit) return {};
+    const pctMap = {};
+    const totalAmt = Number(expenseToEdit.amount) || 0;
+    (expenseToEdit.shares || []).forEach((s) => {
+      const uid = (s.userId || s.user).toString();
+      if (totalAmt > 0) {
+        pctMap[uid] = +((((s.amount ?? (s.amountPaise || 0) / 100) / totalAmt) * 100).toFixed(2));
+      }
+    });
+    return pctMap;
+  };
+
+  const [title, setTitle] = useState(expenseToEdit?.title || '');
+  const [description, setDescription] = useState(expenseToEdit?.description || '');
+  const [category, setCategory] = useState(expenseToEdit?.category || 'Other');
+  const [expenseDate, setExpenseDate] = useState(expenseToEdit?.date || getLocalDateStr(0));
+  const [amount, setAmount] = useState(expenseToEdit?.amount ? String(expenseToEdit.amount) : '');
+  const [participantsManuallyChanged, setParticipantsManuallyChanged] = useState(Boolean(expenseToEdit));
+  const [paidById, setPaidById] = useState(
+    expenseToEdit
+      ? (expenseToEdit.payerId || currentUserId || allMemberIds[0] || '').toString()
+      : allMemberIds.includes(currentUserId)
+      ? currentUserId
+      : allMemberIds[0] || ''
+  );
+  const [splitType, setSplitType] = useState(
+    expenseToEdit?.splitType === 'custom' ? 'exact' : expenseToEdit?.splitType || 'equal'
+  );
+  const [participantIds, setParticipantIds] = useState(() => {
+    if (!expenseToEdit) return allMemberIds;
+    const editShares = expenseToEdit.shares || [];
+    const pIds =
+      editShares.length > 0
+        ? editShares.map((s) => (s.userId || s.user).toString())
+        : (expenseToEdit.participantIds || allMemberIds).map((id) => id.toString());
+    return pIds.length > 0 ? pIds : allMemberIds;
+  });
+  const [customShares, setCustomShares] = useState(initialExactShares);
+  const [percentageShares, setPercentageShares] = useState(initialPctShares);
   const [ratioShares, setRatioShares] = useState({});
+  const [receipt, setReceipt] = useState(expenseToEdit?.receipt || null);
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
 
-  const getMemberId = (m) => (m.id || m._id || m.name).toString();
-
-  // Sync modal state when opening or switching between Add/Edit
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const allMemberIds = memberList.map(getMemberId);
-    if (expenseToEdit) {
-      setTitle(expenseToEdit.title || '');
-      setDescription(expenseToEdit.description || '');
-      setAmount(expenseToEdit.amount ? String(expenseToEdit.amount) : '');
-      const editPayerId = (expenseToEdit.payerId || currentUserId || allMemberIds[0] || '').toString();
-      setPaidById(editPayerId);
-
-      const editSplit = expenseToEdit.splitType === 'custom' ? 'exact' : expenseToEdit.splitType || 'equal';
-      setSplitType(editSplit);
-
-      const editShares = expenseToEdit.shares || [];
-      const pIds =
-        editShares.length > 0
-          ? editShares.map((s) => (s.userId || s.user).toString())
-          : (expenseToEdit.participantIds || allMemberIds).map((id) => id.toString());
-      setParticipantIds(pIds.length > 0 ? pIds : allMemberIds);
-
-      const exactMap = {};
-      const pctMap = {};
-      const totalAmt = Number(expenseToEdit.amount) || 0;
-      editShares.forEach((s) => {
-        const uid = (s.userId || s.user).toString();
-        exactMap[uid] = String(s.amount ?? (s.amountPaise || 0) / 100);
-        if (totalAmt > 0) {
-          pctMap[uid] = +((((s.amount ?? (s.amountPaise || 0) / 100) / totalAmt) * 100).toFixed(2));
-        }
-      });
-      setCustomShares(exactMap);
-      setPercentageShares(pctMap);
-      setRatioShares({});
-    } else {
-      setTitle('');
-      setDescription('');
-      setAmount('');
-      const defaultPayer =
-        allMemberIds.includes(currentUserId) ? currentUserId : allMemberIds[0] || '';
-      setPaidById(defaultPayer);
-      setSplitType('equal');
-      setParticipantIds(allMemberIds);
-      setCustomShares({});
-      setPercentageShares({});
-      setRatioShares({});
-    }
-    setErrors({});
-  }, [isOpen, expenseToEdit, memberList, currentUserId]);
-
   function toggleParticipant(id) {
+    setParticipantsManuallyChanged(true);
     setParticipantIds((prev) =>
       prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]
     );
     setErrors((prev) => ({ ...prev, participants: null, split: null }));
+  }
+
+  const awayOnExpenseDate = useMemo(() => {
+    const map = {};
+    for (const p of awayPeriods || []) {
+      if (p.status !== 'active') continue;
+      if (p.startDate <= expenseDate && p.endDate >= expenseDate) {
+        map[p.userId] = p;
+      }
+    }
+    return map;
+  }, [awayPeriods, expenseDate]);
+
+  const skippedByAwayRule = useMemo(() => {
+    if (expenseToEdit || !categorySkipAway[category]) return [];
+    return memberList
+      .filter((m) => awayOnExpenseDate[getMemberId(m)])
+      .map((m) => awayOnExpenseDate[getMemberId(m)]);
+  }, [expenseToEdit, category, categorySkipAway, memberList, awayOnExpenseDate]);
+
+  function applyAwayPreset(nextDate, nextCategory) {
+    if (expenseToEdit || participantsManuallyChanged) return;
+    const shouldSkip = Boolean(categorySkipAway[nextCategory]);
+    if (!shouldSkip) {
+      setParticipantIds(allMemberIds);
+      return;
+    }
+    const available = allMemberIds.filter(
+      (id) =>
+        !(awayPeriods || []).some(
+          (p) => p.status === 'active' && p.userId === id && p.startDate <= nextDate && p.endDate >= nextDate
+        )
+    );
+    setParticipantIds(available.length > 0 ? available : allMemberIds);
   }
 
   function handleCustomShareChange(id, val) {
@@ -178,6 +244,17 @@ function ExpenseFormModal({ isOpen, onClose, onSave, expenseToEdit = null }) {
     });
     setRatioShares(newShares);
     setErrors((prev) => ({ ...prev, split: null }));
+  }
+
+  async function handleReceiptPick(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await readImageFileAsCompressedDataUrl(file);
+      setReceipt(compressed);
+    } catch (err) {
+      toast.error(err.message || 'Could not load receipt image');
+    }
   }
 
   function validate() {
@@ -254,11 +331,14 @@ function ExpenseFormModal({ isOpen, onClose, onSave, expenseToEdit = null }) {
       const payload = {
         title: title.trim(),
         description: description.trim(),
+        category,
         amount: parsedAmount,
         payerId: paidById || getMemberId(memberList[0]),
         splitType,
         participantIds: activeParticipantIds,
         shares: sharesPayload,
+        receipt,
+        date: expenseDate,
       };
       if (expenseToEdit?.id) {
         payload.id = expenseToEdit.id;
@@ -290,35 +370,99 @@ function ExpenseFormModal({ isOpen, onClose, onSave, expenseToEdit = null }) {
         {errors.title && <p className={ui.errorText}>{errors.title}</p>}
       </div>
 
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className={ui.formGroup}>
+          <label className={ui.label}>Amount</label>
+          <div className="relative">
+            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sage-gray text-[14px] font-semibold">
+              ₹
+            </span>
+            <input
+              className={`${ui.input} !pl-[30px] ${errors.amount ? ui.inputErrorBorder : ''}`}
+              type="number"
+              step="0.01"
+              placeholder="0.00"
+              value={amount}
+              onChange={(e) => {
+                setAmount(e.target.value);
+                setErrors((prev) => ({ ...prev, amount: null }));
+              }}
+            />
+          </div>
+          {errors.amount && <p className={ui.errorText}>{errors.amount}</p>}
+        </div>
+
+        <div className={ui.formGroup}>
+          <label className={ui.label}>Category</label>
+          <div className="flex flex-wrap gap-1">
+            {EXPENSE_CATEGORIES.map((c) => {
+              const color = getCategoryColor(c);
+              const active = category === c;
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => {
+                    setCategory(c);
+                    applyAwayPreset(expenseDate, c);
+                  }}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                    active ? 'border-transparent text-white' : 'bg-secondary text-charcoal border-border hover:border-forest'
+                  }`}
+                  style={active ? { backgroundColor: color } : undefined}
+                >
+                  {renderCategoryIcon(c, 11)}
+                  <span>{c}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
       <div className={ui.formGroup}>
-        <label className={ui.label}>Notes (optional)</label>
+        <label className={ui.label}>Expense Date</label>
         <input
+          type="date"
           className={ui.input}
-          placeholder="Optional details..."
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
+          value={expenseDate}
+          onChange={(e) => {
+            const val = e.target.value;
+            setExpenseDate(val);
+            applyAwayPreset(val, category);
+          }}
         />
       </div>
 
       <div className={ui.formGroup}>
-        <label className={ui.label}>Amount</label>
-        <div className="relative">
-          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sage-gray text-[14px] font-semibold">
-            ₹
-          </span>
+        <label className={ui.label}>Notes & Receipt (optional)</label>
+        <div className="flex flex-col gap-2">
           <input
-            className={`${ui.input} !pl-[30px] ${errors.amount ? ui.inputErrorBorder : ''}`}
-            type="number"
-            step="0.01"
-            placeholder="0.00"
-            value={amount}
-            onChange={(e) => {
-              setAmount(e.target.value);
-              setErrors((prev) => ({ ...prev, amount: null }));
-            }}
+            className={ui.input}
+            placeholder="Optional details..."
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
           />
+          <div className="flex items-center gap-2 flex-wrap">
+            <label className={`${ui.btnSecondary} ${ui.btnSm} cursor-pointer`}>
+              <ImageIcon size={13} />
+              <span>{receipt ? 'Replace receipt' : 'Attach receipt photo'}</span>
+              <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleReceiptPick} />
+            </label>
+            {receipt && (
+              <div className="flex items-center gap-2">
+                <img src={receipt} alt="Receipt preview" className="w-9 h-9 rounded-lg object-cover border border-border" />
+                <button
+                  type="button"
+                  onClick={() => setReceipt(null)}
+                  className="text-[11px] font-semibold text-danger hover:underline cursor-pointer"
+                >
+                  Remove
+                </button>
+              </div>
+            )}
+          </div>
         </div>
-        {errors.amount && <p className={ui.errorText}>{errors.amount}</p>}
       </div>
 
       <div className={ui.formGroup}>
@@ -409,6 +553,36 @@ function ExpenseFormModal({ isOpen, onClose, onSave, expenseToEdit = null }) {
             );
           })}
         </div>
+
+        {skippedByAwayRule.length > 0 && !participantsManuallyChanged && (
+          <div className="px-3 py-2 bg-warning/10 border border-warning/25 rounded-lg text-[11.5px] text-charcoal mt-2 flex items-center justify-between gap-2 flex-wrap">
+            <span>
+              Skipped{' '}
+              <strong>{skippedByAwayRule.map((p) => p.userName).join(', ')}</strong> (away on {expenseDate}
+              {skippedByAwayRule[0]?.note ? `: ${skippedByAwayRule[0].note}` : ''})
+            </span>
+            <button
+              type="button"
+              className="text-[11px] font-semibold text-forest hover:underline cursor-pointer"
+              onClick={() => {
+                setParticipantsManuallyChanged(true);
+                setParticipantIds(allMemberIds);
+              }}
+            >
+              Include all
+            </button>
+          </div>
+        )}
+
+        {!expenseToEdit && !categorySkipAway[category] && Object.keys(awayOnExpenseDate).length > 0 && (
+          <p className="text-[11px] text-sage-gray mt-1.5">
+            Away on {expenseDate}:{' '}
+            {Object.values(awayOnExpenseDate)
+              .map((p) => p.userName)
+              .join(', ')}{' '}
+            — kept included for {category}. Tap chips above to override.
+          </p>
+        )}
 
         {splitType === 'equal' && (
           <div className="px-3 py-2 bg-secondary rounded-lg text-[12px] text-sage-gray mt-2">
@@ -621,8 +795,11 @@ function RecurringExpensesModal({ isOpen, onClose }) {
   const memberList = members && members.length > 0 ? members : [];
 
   const [title, setTitle] = useState('');
+  const [category, setCategory] = useState('Utilities');
   const [amount, setAmount] = useState('');
   const [frequency, setFrequency] = useState('monthly');
+  const [splitType, setSplitType] = useState('equal');
+  const [shareWeights, setShareWeights] = useState({});
   const [submitting, setSubmitting] = useState(false);
 
   async function handleAddRecurring(e) {
@@ -632,18 +809,31 @@ function RecurringExpensesModal({ isOpen, onClose }) {
       toast.error('Enter valid title and amount');
       return;
     }
+
+    let sharesPayload = null;
+    if (splitType === 'shares') {
+      sharesPayload = memberList.map((m) => ({
+        userId: (m.id || m._id).toString(),
+        shares: Math.max(1, parseInt(shareWeights[(m.id || m._id).toString()] ?? 1, 10) || 1),
+      }));
+    }
+
     setSubmitting(true);
     try {
       await addRecurringExpense({
         title: title.trim(),
+        category,
         amount: parsed,
         frequency,
+        splitType,
+        shares: sharesPayload,
         payerId: currentUserId || undefined,
         participantIds: memberList.map((m) => m.id || m._id),
       });
       setTitle('');
       setAmount('');
-      toast.success('Recurring expense scheduled');
+      setShareWeights({});
+      toast.success('Recurring expense scheduled (runs automatically when due)');
     } catch (err) {
       toast.error(err.message || 'Failed to schedule recurring expense');
     } finally {
@@ -683,7 +873,7 @@ function RecurringExpensesModal({ isOpen, onClose }) {
         <div className="grid grid-cols-1 sm:grid-cols-[1.5fr_1fr] gap-2">
           <input
             className={ui.input}
-            placeholder="e.g. Maid, Fiber Wi-Fi"
+            placeholder="e.g. Maid, Fiber Wi-Fi, Rent"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
@@ -696,6 +886,42 @@ function RecurringExpensesModal({ isOpen, onClose }) {
             onChange={(e) => setAmount(e.target.value)}
           />
         </div>
+        <div className="grid grid-cols-2 gap-2">
+          <select className={ui.input} value={category} onChange={(e) => setCategory(e.target.value)}>
+            {EXPENSE_CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+          <select className={ui.input} value={splitType} onChange={(e) => setSplitType(e.target.value)}>
+            <option value="equal">= Split Equally</option>
+            <option value="shares">⚖ Split by Parts/Shares</option>
+          </select>
+        </div>
+
+        {splitType === 'shares' && memberList.length > 0 && (
+          <div className="p-2.5 rounded-xl bg-secondary/60 border border-border flex flex-wrap gap-2">
+            {memberList.map((m) => {
+              const mId = (m.id || m._id).toString();
+              return (
+                <label key={mId} className="flex items-center gap-1.5 text-[11.5px] text-charcoal">
+                  <span>{mId === currentUserId ? 'You' : m.name}:</span>
+                  <input
+                    type="number"
+                    min="1"
+                    className="w-12 px-1.5 py-0.5 rounded bg-card border border-border text-center font-bold"
+                    value={shareWeights[mId] ?? 1}
+                    onChange={(e) =>
+                      setShareWeights((prev) => ({ ...prev, [mId]: e.target.value }))
+                    }
+                  />
+                </label>
+              );
+            })}
+          </div>
+        )}
+
         <div className="flex gap-1.5 items-center justify-between flex-wrap">
           <div className="flex gap-1.5">
             {['weekly', 'monthly', 'yearly'].map((freq) => (
@@ -729,9 +955,12 @@ function RecurringExpensesModal({ isOpen, onClose }) {
               }`}
             >
               <div className="flex-1 min-w-0">
-                <p className="text-[13px] font-semibold text-charcoal truncate">{rec.title}</p>
+                <p className="text-[13px] font-semibold text-charcoal truncate">
+                  {rec.title}{' '}
+                  <span className="text-[10.5px] text-sage-gray font-normal">({rec.category || 'Other'})</span>
+                </p>
                 <p className="text-[11px] text-sage-gray">
-                  {formatCurrency(rec.amount)} · {rec.frequency} · Next:{' '}
+                  {formatCurrency(rec.amount)} · {rec.frequency} · {rec.splitType || 'equal'} · Next:{' '}
                   {rec.nextDueDate
                     ? new Date(rec.nextDueDate).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })
                     : 'Soon'}
@@ -771,31 +1000,161 @@ function RecurringExpensesModal({ isOpen, onClose }) {
   );
 }
 
+// ─── EXPENSE INSIGHTS & ANALYTICS MODAL ─────────────────────
+function ExpenseInsightsModal({ isOpen, onClose, expenses, members, currentUserId }) {
+  const stats = useMemo(() => {
+    const byCategory = {};
+    const byPayer = {};
+    let totalSpend = 0;
+
+    for (const exp of expenses || []) {
+      const amt = Number(exp.amount) || 0;
+      totalSpend += amt;
+      const cat = exp.category || 'Other';
+      byCategory[cat] = (byCategory[cat] || 0) + amt;
+
+      const pid = (exp.payerId || '').toString();
+      const pName = pid === currentUserId ? 'You' : exp.payer || 'Flatmate';
+      byPayer[pName] = (byPayer[pName] || 0) + amt;
+    }
+
+    const categories = Object.entries(byCategory).sort((a, b) => b[1] - a[1]);
+    const payers = Object.entries(byPayer).sort((a, b) => b[1] - a[1]);
+    return { totalSpend, categories, payers };
+  }, [expenses, currentUserId]);
+
+  function handleExportCsv() {
+    const rows = (expenses || []).map((e) => [
+      e.date || '',
+      e.title || '',
+      e.category || 'Other',
+      e.amount || 0,
+      e.payer || '',
+      e.splitType || 'equal',
+      (e.participants || []).join('; '),
+      e.settled ? 'Settled' : 'Active',
+    ]);
+    exportRowsToCsv(
+      `dwellio-expenses-${new Date().toISOString().split('T')[0]}.csv`,
+      ['Date', 'Title', 'Category', 'Amount (INR)', 'Paid By', 'Split Type', 'Participants', 'Status'],
+      rows
+    );
+  }
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} title="Household Spend Insights" size="md">
+      <div className="p-4 rounded-xl bg-forest text-ivory mb-4 flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <p className="text-[11px] uppercase tracking-[0.4px] opacity-75">Total Active Ledger</p>
+          <p className="text-[24px] font-extrabold mt-0.5">{formatCurrency(stats.totalSpend)}</p>
+          <p className="text-[11px] opacity-75">
+            {expenses.length} expenses across {members.length || 1} members
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={handleExportCsv}
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[12px] font-semibold cursor-pointer"
+        >
+          <Download size={13} /> Export CSV
+        </button>
+      </div>
+
+      <div className="mb-4">
+        <p className="text-[11px] font-bold uppercase tracking-[0.5px] text-sage-gray mb-2">
+          Spending by Category
+        </p>
+        {stats.categories.length === 0 ? (
+          <p className="text-[12px] text-sage-gray">No expenses recorded yet.</p>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {stats.categories.map(([cat, amt]) => {
+              const pct = stats.totalSpend > 0 ? Math.round((amt / stats.totalSpend) * 100) : 0;
+              return (
+                <div key={cat}>
+                  <div className="flex justify-between text-[12px] mb-1">
+                    <span className="font-semibold text-charcoal">{cat}</span>
+                    <span className="font-bold text-charcoal">
+                      {formatCurrency(amt)} <span className="text-sage-gray font-normal">({pct}%)</span>
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-secondary overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${pct}%`,
+                        background: EXPENSE_CATEGORY_COLORS[cat] || 'var(--forest)',
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div>
+        <p className="text-[11px] font-bold uppercase tracking-[0.5px] text-sage-gray mb-2">
+          Contributions by Payer
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {stats.payers.map(([name, amt]) => (
+            <div
+              key={name}
+              className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-secondary/60 border border-border"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Avatar name={name} size="xs" />
+                <span className="text-[12.5px] font-semibold text-charcoal truncate">{name}</span>
+              </div>
+              <span className="text-[13px] font-bold text-forest shrink-0">{formatCurrency(amt)}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 // ─── SETTLE CONFIRMATION MODAL ──────────────────────────────
-function SettleModal({ isOpen, onClose, debt, onConfirm }) {
+function SettleModal({ isOpen, onClose, debt, members, onConfirm }) {
+  const toast = useToast();
   const maxAmount = debt?.amount || 0;
   const [payAmount, setPayAmount] = useState(maxAmount ? String(maxAmount) : '');
   const [paymentMethod, setPaymentMethod] = useState('UPI');
   const [note, setNote] = useState('');
+  const [proof, setProof] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (isOpen && debt) {
-      setPayAmount(String(debt.amount));
-      setPaymentMethod('UPI');
-      setNote('');
-      setError('');
-    }
-  }, [isOpen, debt]);
 
   if (!debt) return null;
 
   const parsedAmount = parseFloat(payAmount);
+  const recipientId = (debt.user?.id || debt.user?._id || debt.user || '').toString();
+  const recipientMember = (members || []).find((m) => (m.id || m._id)?.toString() === recipientId);
+  const recipientUpi = debt.user?.upiId || recipientMember?.upiId || '';
+  const upiHref =
+    recipientUpi && parsedAmount > 0
+      ? `upi://pay?pa=${encodeURIComponent(recipientUpi)}&pn=${encodeURIComponent(
+          debt.user?.name || 'Flatmate'
+        )}&am=${parsedAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note.trim() || 'Dwellio settlement')}`
+      : null;
 
   function handleQuickFull() {
     setPayAmount(String(maxAmount));
     setError('');
+  }
+
+  async function handleProofPick(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await readImageFileAsCompressedDataUrl(file);
+      setProof(compressed);
+    } catch (err) {
+      toast.error(err.message || 'Could not load screenshot');
+    }
   }
 
   async function handleConfirm() {
@@ -811,11 +1170,12 @@ function SettleModal({ isOpen, onClose, debt, onConfirm }) {
     setSubmitting(true);
     try {
       await onConfirm({
-        toId: debt.user?.id || debt.user?._id || debt.user,
+        toId: recipientId,
         amount: parsedAmount,
         amountPaise: Math.round(parsedAmount * 100),
         paymentMethod,
         note: note.trim(),
+        proof,
       });
       onClose();
     } catch (err) {
@@ -880,14 +1240,45 @@ function SettleModal({ isOpen, onClose, debt, onConfirm }) {
         </div>
       </div>
 
+      {paymentMethod === 'UPI' && upiHref && (
+        <div className="mb-3.5 p-3 rounded-xl bg-forest/8 border border-forest/20 flex items-center justify-between gap-2 flex-wrap">
+          <div className="min-w-0">
+            <p className="text-[11.5px] font-bold text-charcoal">UPI ID: {recipientUpi}</p>
+            <p className="text-[10.5px] text-sage-gray">Pay first, then confirm below</p>
+          </div>
+          <a href={upiHref} className={`${ui.btnPrimary} ${ui.btnSm} !text-[11px]`}>
+            <ExternalLink size={12} /> Pay ₹{parsedAmount || 0} via UPI
+          </a>
+        </div>
+      )}
+
       <div className={ui.formGroup}>
-        <label className={ui.label}>Optional note</label>
+        <label className={ui.label}>Optional note & proof</label>
         <input
-          className={ui.input}
+          className={`${ui.input} mb-2`}
           placeholder="e.g. Cleared via GPay / PhonePe"
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
+        <div className="flex items-center gap-2 flex-wrap">
+          <label className={`${ui.btnSecondary} ${ui.btnSm} cursor-pointer`}>
+            <ImageIcon size={12} />
+            <span>{proof ? 'Change screenshot' : 'Attach payment proof'}</span>
+            <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleProofPick} />
+          </label>
+          {proof && (
+            <div className="flex items-center gap-2">
+              <img src={proof} alt="Proof" className="w-8 h-8 rounded object-cover border border-border" />
+              <button
+                type="button"
+                onClick={() => setProof(null)}
+                className="text-[11px] font-semibold text-danger cursor-pointer"
+              >
+                Remove
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="flex gap-2.5 mt-4">
@@ -903,22 +1294,27 @@ function SettleModal({ isOpen, onClose, debt, onConfirm }) {
 }
 
 // ─── SMART SETTLEMENT PLAN MODAL ────────────────────────────
-function SmartSettlePlanModal({ isOpen, onClose, plan, onConfirmPlan }) {
+function SmartSettlePlanModal({ isOpen, onClose, plan, currentUserId, isAdmin, onConfirmPlan }) {
   const [paymentMethod, setPaymentMethod] = useState('UPI');
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    if (isOpen) {
-      setPaymentMethod('UPI');
-    }
-  }, [isOpen]);
-
   if (!plan || !plan.transactions) return null;
 
+  const isMine = (tx) => {
+    const fromId = (tx.from?.id || tx.from?._id || tx.from || '').toString();
+    const toId = (tx.to?.id || tx.to?._id || tx.to || '').toString();
+    return Boolean(currentUserId && (fromId === currentUserId || toId === currentUserId));
+  };
+
+  const actionableTransactions = isAdmin
+    ? plan.transactions
+    : plan.transactions.filter(isMine);
+
   async function handleConfirm() {
+    if (actionableTransactions.length === 0) return;
     setSubmitting(true);
     try {
-      await onConfirmPlan(plan.transactions, paymentMethod);
+      await onConfirmPlan(actionableTransactions, paymentMethod);
       onClose();
     } catch {
       // handled by caller
@@ -931,7 +1327,9 @@ function SmartSettlePlanModal({ isOpen, onClose, plan, onConfirmPlan }) {
     <Modal isOpen={isOpen} onClose={onClose} title="Smart Settlement Plan">
       <div className="mb-4">
         <p className="text-[13px] text-sage-gray leading-snug">
-          This calculated plan minimizes circular payments and clears all household balances using the fewest transactions.
+          {isAdmin
+            ? 'This calculated plan minimizes circular payments and clears all household balances using the fewest transactions.'
+            : 'As a member, you can record only the payments that involve you. Other members’ payments require them or a household admin.'}
         </p>
       </div>
 
@@ -939,51 +1337,85 @@ function SmartSettlePlanModal({ isOpen, onClose, plan, onConfirmPlan }) {
         <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
           <span className="text-[12px] font-bold text-charcoal">Proposed Transactions</span>
           <span className="px-2 py-0.5 rounded-full bg-forest/10 text-forest text-[10.5px] font-bold">
-            {plan.transactions.length} payment{plan.transactions.length === 1 ? '' : 's'} total
+            {isAdmin
+              ? `${plan.transactions.length} payment${plan.transactions.length === 1 ? '' : 's'} total`
+              : `${actionableTransactions.length} of ${plan.transactions.length} involve you`}
           </span>
         </div>
 
-        {plan.transactions.map((tx, idx) => (
-          <div
-            key={idx}
-            className="flex items-center justify-between gap-2 py-1.5 border-b border-dashed border-border last:border-b-0 text-[12px]"
-          >
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="font-semibold text-charcoal truncate">{tx.from?.name}</span>
-              <ArrowRight size={12} className="text-sage-gray shrink-0" />
-              <span className="font-semibold text-charcoal truncate">{tx.to?.name}</span>
+        {plan.transactions.map((tx, idx) => {
+          const mine = isMine(tx);
+          const fromId = (tx.from?.id || tx.from?._id || tx.from || '').toString();
+          const label = mine
+            ? fromId === currentUserId
+              ? 'You pay'
+              : 'Paid to you'
+            : isAdmin
+            ? 'Admin action'
+            : 'Admin / involved only';
+          return (
+            <div
+              key={idx}
+              className={`flex items-center justify-between gap-2 py-1.5 border-b border-dashed border-border last:border-b-0 text-[12px] ${
+                !isAdmin && !mine ? 'opacity-50' : ''
+              }`}
+            >
+              <div className="flex flex-col min-w-0">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="font-semibold text-charcoal truncate">{tx.from?.name}</span>
+                  <ArrowRight size={12} className="text-sage-gray shrink-0" />
+                  <span className="font-semibold text-charcoal truncate">{tx.to?.name}</span>
+                </div>
+                <span className={`text-[10.5px] ${mine ? 'text-forest font-medium' : 'text-sage-gray'}`}>
+                  {label}
+                </span>
+              </div>
+              <span className="font-bold text-forest shrink-0">{formatCurrency(tx.amount)}</span>
             </div>
-            <span className="font-bold text-forest shrink-0">{formatCurrency(tx.amount)}</span>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
-      <div className={ui.formGroup}>
-        <label className={ui.label}>Payment method for these settlements</label>
-        <div className="flex flex-wrap gap-1.5">
-          {PAYMENT_METHODS.map((method) => (
-            <button
-              key={method}
-              type="button"
-              className={`${ui.chipBase} ${paymentMethod === method ? ui.chipActive : ui.chipInactive}`}
-              onClick={() => setPaymentMethod(method)}
-            >
-              {method}
-            </button>
-          ))}
+      {actionableTransactions.length === 0 ? (
+        <p className="text-[12px] text-sage-gray mb-4">
+          None of the suggested transactions involve you, so there are no payments for you to record.
+        </p>
+      ) : (
+        <div className={ui.formGroup}>
+          <label className={ui.label}>Payment method for these settlements</label>
+          <div className="flex flex-wrap gap-1.5">
+            {PAYMENT_METHODS.map((method) => (
+              <button
+                key={method}
+                type="button"
+                className={`${ui.chipBase} ${paymentMethod === method ? ui.chipActive : ui.chipInactive}`}
+                onClick={() => setPaymentMethod(method)}
+              >
+                {method}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       <p className="text-[11px] text-sage-gray mb-4">
-        Note: Recording this plan updates Dwellio's ledger. No automated bank or UPI transfer will take place.
+        Note: Recording this plan updates Dwellio&apos;s ledger. No automated bank or UPI transfer will take place.
       </p>
 
       <div className="flex gap-2.5">
         <button className={`${ui.btnSecondary} flex-1`} onClick={onClose} disabled={submitting}>
           Cancel
         </button>
-        <button className={`${ui.btnPrimary} flex-[1.5]`} onClick={handleConfirm} disabled={submitting}>
-          {submitting ? 'Confirming...' : 'Confirm plan'}
+        <button
+          className={`${ui.btnPrimary} flex-[1.5] disabled:opacity-45 disabled:cursor-not-allowed`}
+          onClick={handleConfirm}
+          disabled={submitting || actionableTransactions.length === 0}
+        >
+          {submitting
+            ? 'Confirming...'
+            : isAdmin
+            ? 'Confirm plan'
+            : `Confirm my ${actionableTransactions.length} payment${actionableTransactions.length === 1 ? '' : 's'}`}
         </button>
       </div>
     </Modal>
@@ -997,12 +1429,16 @@ function BalanceModal({
   balances,
   settlements,
   settlementPlan,
+  currentUserId,
+  isAdmin,
   onSettleClick,
   onToggleSmart,
   onOpenPlanModal,
   onDeleteSettlement,
+  onExplainUser,
 }) {
   const [tab, setTab] = useState('balances');
+  const [viewingProof, setViewingProof] = useState(null);
   const netBalance = balances?.netBalance || 0;
 
   const youOweList = balances?.youOweList || [];
@@ -1057,18 +1493,28 @@ function BalanceModal({
 
           <div className="text-[11px] font-bold uppercase tracking-[0.5px] text-sage-gray mt-3.5 mb-2">You owe</div>
           {youOweList.length === 0 ? (
-            <p className="text-[12px] text-sage-gray py-1.5">You don't owe any flatmates right now. 🎉</p>
+            <p className="text-[12px] text-sage-gray py-1.5">You don&apos;t owe any flatmates right now. 🎉</p>
           ) : (
             youOweList.map((debt) => (
               <div
                 key={debt.user?.id || debt.user?.name}
                 className="flex items-center gap-2.5 p-2.5 rounded-xl bg-secondary/50 border border-border mb-1.5 flex-wrap sm:flex-nowrap"
               >
-                <Avatar name={debt.user?.name} size="sm" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-[13px] font-semibold text-charcoal truncate">{debt.user?.name}</p>
-                  <p className="text-[11.5px] text-sage-gray">You owe {formatCurrency(debt.amount)}</p>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => onExplainUser(debt.user)}
+                  className="flex items-center gap-2.5 flex-1 min-w-0 text-left cursor-pointer hover:opacity-80"
+                  title={`See why you owe ${debt.user?.name}`}
+                >
+                  <Avatar name={debt.user?.name} size="sm" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[13px] font-semibold text-charcoal truncate flex items-center gap-1">
+                      {debt.user?.name}
+                      <HelpCircle size={12} className="text-sage-gray shrink-0" />
+                    </p>
+                    <p className="text-[11.5px] text-sage-gray">You owe {formatCurrency(debt.amount)} · tap for breakdown</p>
+                  </div>
+                </button>
                 <button
                   className={`${ui.btnSecondary} ${ui.btnSm} !font-semibold`}
                   onClick={() => onSettleClick(debt)}
@@ -1086,19 +1532,25 @@ function BalanceModal({
             <p className="text-[12px] text-sage-gray py-1.5">No flatmates owe you money right now.</p>
           ) : (
             owedToYouList.map((credit) => (
-              <div
+              <button
+                type="button"
                 key={credit.user?.id || credit.user?.name}
-                className="flex items-center gap-2.5 p-2.5 rounded-xl bg-secondary/50 border border-border mb-1.5 flex-wrap sm:flex-nowrap"
+                onClick={() => onExplainUser(credit.user)}
+                className="w-full text-left flex items-center gap-2.5 p-2.5 rounded-xl bg-secondary/50 border border-border mb-1.5 flex-wrap sm:flex-nowrap cursor-pointer hover:border-forest transition-colors"
+                title={`See breakdown with ${credit.user?.name}`}
               >
                 <Avatar name={credit.user?.name} size="sm" />
                 <div className="flex-1 min-w-0">
-                  <p className="text-[13px] font-semibold text-charcoal truncate">{credit.user?.name}</p>
-                  <p className="text-[11.5px] text-sage-gray">{credit.user?.name} owes you</p>
+                  <p className="text-[13px] font-semibold text-charcoal truncate flex items-center gap-1">
+                    {credit.user?.name}
+                    <HelpCircle size={12} className="text-sage-gray shrink-0" />
+                  </p>
+                  <p className="text-[11.5px] text-sage-gray">{credit.user?.name} owes you · tap for breakdown</p>
                 </div>
                 <span className="text-[13px] font-bold text-success shrink-0">
                   {formatCurrency(credit.amount)}
                 </span>
-              </div>
+              </button>
             ))
           )}
 
@@ -1142,17 +1594,30 @@ function BalanceModal({
 
                 {settlementPlan?.transactions && settlementPlan.transactions.length > 0 ? (
                   <>
-                    {settlementPlan.transactions.slice(0, 3).map((tx, idx) => (
-                      <div
-                        key={idx}
-                        className="flex items-center justify-between gap-2 py-1.5 border-b border-dashed border-border last:border-b-0 text-[12px]"
-                      >
-                        <span className="text-charcoal truncate">
-                          {tx.from?.name} → {tx.to?.name}
-                        </span>
-                        <span className="font-bold text-forest shrink-0">{formatCurrency(tx.amount)}</span>
-                      </div>
-                    ))}
+                    {settlementPlan.transactions.slice(0, 3).map((tx, idx) => {
+                      const otherUser =
+                        (tx.from?.id || tx.from) === currentUserId
+                          ? tx.to
+                          : (tx.to?.id || tx.to) === currentUserId
+                          ? tx.from
+                          : null;
+                      return (
+                        <div
+                          key={idx}
+                          onClick={() => otherUser && onExplainUser(otherUser)}
+                          className={`flex items-center justify-between gap-2 py-1.5 border-b border-dashed border-border last:border-b-0 text-[12px] ${
+                            otherUser ? 'cursor-pointer hover:text-forest' : ''
+                          }`}
+                          title={otherUser ? 'Tap to see how smart settlement netted this balance' : undefined}
+                        >
+                          <span className="text-charcoal truncate flex items-center gap-1">
+                            {tx.from?.name} → {tx.to?.name}
+                            {otherUser && <HelpCircle size={11} className="text-sage-gray shrink-0" />}
+                          </span>
+                          <span className="font-bold text-forest shrink-0">{formatCurrency(tx.amount)}</span>
+                        </div>
+                      );
+                    })}
                     {settlementPlan.transactions.length > 3 && (
                       <p className="text-[10.5px] text-sage-gray mt-1">
                         +{settlementPlan.transactions.length - 3} more transactions in plan
@@ -1174,6 +1639,21 @@ function BalanceModal({
         </div>
       ) : (
         <div>
+          {viewingProof && (
+            <div className="mb-3 p-2.5 rounded-xl bg-secondary border border-border">
+              <div className="flex justify-between items-center mb-1.5">
+                <span className="text-[11px] font-bold text-charcoal">Payment Screenshot</span>
+                <button
+                  type="button"
+                  onClick={() => setViewingProof(null)}
+                  className="text-[11px] font-semibold text-forest cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+              <img src={viewingProof} alt="Settlement proof" className="w-full max-h-[220px] object-contain rounded-lg" />
+            </div>
+          )}
           {settlements.length === 0 ? (
             <p className="text-[12px] text-sage-gray text-center py-6">No settlements recorded yet.</p>
           ) : (
@@ -1193,17 +1673,32 @@ function BalanceModal({
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
+                  {st.proof && (
+                    <button
+                      type="button"
+                      onClick={() => setViewingProof(st.proof)}
+                      className="px-2 py-0.5 rounded-md bg-forest/10 text-forest text-[10.5px] font-semibold cursor-pointer"
+                    >
+                      Proof
+                    </button>
+                  )}
                   <span className="px-2 py-0.5 rounded-md bg-secondary text-sage-gray text-[10.5px] font-semibold">
                     {st.paymentMethod || 'UPI'}
                   </span>
                   <span className="text-[13px] font-bold text-success">{formatCurrency(st.amount)}</span>
-                  <button
-                    className={`${ui.btnGhost} ${ui.btnSm} !p-1`}
-                    onClick={() => onDeleteSettlement(st.id)}
-                    title="Delete settlement"
-                  >
-                    <Trash2 size={12} className="text-sage-gray" />
-                  </button>
+                  {(isAdmin ||
+                    (currentUserId &&
+                      [(st.createdBy?.id || st.createdBy?._id || st.createdBy), (st.from?.id || st.from?._id || st.from), (st.to?.id || st.to?._id || st.to)]
+                        .map((v) => v?.toString())
+                        .includes(currentUserId))) && (
+                    <button
+                      className={`${ui.btnGhost} ${ui.btnSm} !p-1`}
+                      onClick={() => onDeleteSettlement(st.id)}
+                      title="Delete settlement"
+                    >
+                      <Trash2 size={12} className="text-sage-gray" />
+                    </button>
+                  )}
                 </div>
               </div>
             ))
@@ -1221,9 +1716,11 @@ function ExpenseDetailModal({
   expense,
   currentUserId,
   currentUserName,
+  isAdmin,
   canModify,
   onEdit,
   onDelete,
+  onExpenseUpdated,
 }) {
   if (!expense) return null;
 
@@ -1267,7 +1764,15 @@ function ExpenseDetailModal({
     <Modal isOpen={isOpen} onClose={onClose} title="Expense Details" size="md">
       <div>
         <div className="p-4 rounded-xl bg-secondary/70 border border-border text-center mb-3.5">
-          <h3 className="text-[16px] font-bold text-charcoal break-words">{expense.title}</h3>
+          <div className="flex items-center justify-center gap-2 flex-wrap">
+            <h3 className="text-[16px] font-bold text-charcoal break-words">{expense.title}</h3>
+            <CategoryBadge category={expense.category || 'Other'} />
+            {expense.disputed && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-warning/15 text-warning text-[10.5px] font-bold">
+                <AlertTriangle size={11} /> Disputed
+              </span>
+            )}
+          </div>
           {expense.description && <p className="text-[12.5px] text-sage-gray mt-1 break-words">{expense.description}</p>}
           <div className="text-[28px] font-extrabold text-charcoal my-2">{formatCurrency(expense.amount)}</div>
           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-forest/10 text-forest text-[11px] font-semibold">
@@ -1275,6 +1780,19 @@ function ExpenseDetailModal({
             <span>{expense.settled ? 'Settled Up' : 'Active in Ledger'}</span>
           </div>
         </div>
+
+        {expense.receipt && (
+          <div className="mb-3.5 p-2.5 rounded-xl bg-secondary/60 border border-border">
+            <p className="text-[10.5px] font-semibold uppercase tracking-[0.4px] text-sage-gray mb-1.5">
+              Attached Receipt
+            </p>
+            <img
+              src={expense.receipt}
+              alt="Expense receipt"
+              className="w-full max-h-[240px] object-contain rounded-lg bg-card"
+            />
+          </div>
+        )}
 
         {isPayer ? (
           <div className="p-3 rounded-[10px] text-[12.5px] mb-3.5 border bg-success/10 border-success/20 text-success">
@@ -1419,6 +1937,13 @@ function ExpenseDetailModal({
           </div>
         </div>
 
+        <ExpenseCommentsSection
+          expense={expense}
+          currentUserId={currentUserId}
+          isAdmin={isAdmin}
+          onExpenseUpdated={onExpenseUpdated}
+        />
+
         <div className="flex items-center justify-between gap-2.5 pt-3 border-t border-border flex-wrap">
           {canModify ? (
             <div className="flex gap-2">
@@ -1463,6 +1988,7 @@ export default function Expenses() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const {
+    members,
     expenses,
     recurringExpenses,
     settlements,
@@ -1473,6 +1999,7 @@ export default function Expenses() {
     addExpense,
     updateExpense,
     deleteExpense,
+    fetchFilteredExpenses,
     recordSettlement,
     deleteSettlement,
     toggleSmartSettlement,
@@ -1481,11 +2008,31 @@ export default function Expenses() {
   const toast = useToast();
 
   const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('All');
+  const [datePreset, setDatePreset] = useState('all'); // all | this_month | last_month | custom
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
+  const [payerFilter, setPayerFilter] = useState('');
+  const [memberFilter, setMemberFilter] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+
+  const [serverPageData, setServerPageData] = useState({
+    items: null,
+    totalCount: 0,
+    totalAmountPaise: 0,
+    page: 1,
+    hasMore: false,
+    loading: false,
+    loadingMore: false,
+  });
+
   const [showAdd, setShowAdd] = useState(false);
   const [editingExpense, setEditingExpense] = useState(null);
   const [showRecurringModal, setShowRecurringModal] = useState(false);
+  const [showInsightsModal, setShowInsightsModal] = useState(false);
   const [showBalanceModal, setShowBalanceModal] = useState(false);
   const [activeSettleDebt, setActiveSettleDebt] = useState(null);
+  const [explainCounterparty, setExplainCounterparty] = useState(null);
   const [showPlanModal, setShowPlanModal] = useState(false);
   const [confirmDeleteExpense, setConfirmDeleteExpense] = useState(null);
   const [confirmDeleteSettlement, setConfirmDeleteSettlement] = useState(null);
@@ -1505,17 +2052,83 @@ export default function Expenses() {
   const totalOwed = balances?.youOwe ?? 0;
   const totalOwedToYou = balances?.owedToYou ?? 0;
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return (expenses || []).filter((e) => {
-      if (!q) return true;
-      return (
-        e.title?.toLowerCase().includes(q) ||
-        e.description?.toLowerCase().includes(q) ||
-        e.payer?.toLowerCase().includes(q)
-      );
-    });
-  }, [expenses, search]);
+  const activeDateRange = useMemo(() => {
+    if (datePreset === 'this_month') return getMonthRange(0);
+    if (datePreset === 'last_month') return getMonthRange(-1);
+    if (datePreset === 'custom') {
+      return { from: customFrom || '', to: customTo || '' };
+    }
+    return { from: '', to: '' };
+  }, [datePreset, customFrom, customTo]);
+
+  const hasActiveFilters = Boolean(
+    search.trim() ||
+      categoryFilter !== 'All' ||
+      datePreset !== 'all' ||
+      payerFilter ||
+      memberFilter
+  );
+
+  const runServerFilter = useCallback(
+    async (pageNum = 1, append = false) => {
+      if (!hasHousehold) return;
+      setServerPageData((prev) => ({
+        ...prev,
+        loading: pageNum === 1,
+        loadingMore: pageNum > 1,
+      }));
+      try {
+        const res = await fetchFilteredExpenses({
+          from: activeDateRange.from,
+          to: activeDateRange.to,
+          category: categoryFilter,
+          payerId: payerFilter,
+          participantId: memberFilter,
+          q: search.trim(),
+          page: pageNum,
+          limit: 20,
+        });
+        setServerPageData((prev) => ({
+          items: append && prev.items ? [...prev.items, ...(res.items || [])] : res.items || [],
+          totalCount: res.totalCount || 0,
+          totalAmountPaise: res.totalAmountPaise || 0,
+          page: res.page || pageNum,
+          hasMore: Boolean(res.hasMore),
+          loading: false,
+          loadingMore: false,
+        }));
+      } catch {
+        setServerPageData((prev) => ({ ...prev, loading: false, loadingMore: false }));
+      }
+    },
+    [hasHousehold, fetchFilteredExpenses, activeDateRange, categoryFilter, payerFilter, memberFilter, search]
+  );
+
+  useEffect(() => {
+    if (!hasHousehold) return;
+    const timer = setTimeout(() => {
+      runServerFilter(1, false);
+    }, search.trim() ? 220 : 0);
+    return () => clearTimeout(timer);
+  }, [hasHousehold, runServerFilter, expenses.length, search]);
+
+  const filtered = serverPageData.items ?? expenses ?? [];
+  const filteredTotalAmount =
+    serverPageData.items !== null
+      ? (serverPageData.totalAmountPaise || 0) / 100
+      : filtered.reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
+  const filteredTotalCount =
+    serverPageData.items !== null ? serverPageData.totalCount : filtered.length;
+
+  function clearFilters() {
+    setSearch('');
+    setCategoryFilter('All');
+    setDatePreset('all');
+    setCustomFrom('');
+    setCustomTo('');
+    setPayerFilter('');
+    setMemberFilter('');
+  }
 
   async function handleSaveExpense(expenseData) {
     try {
@@ -1607,7 +2220,15 @@ export default function Expenses() {
           </div>
           <div className="flex gap-1.5 flex-wrap">
             <button
-              className={ui.btnSecondary}
+              className={`${ui.btnSecondary} ${ui.btnSm}`}
+              onClick={() => setShowInsightsModal(true)}
+              title="View spending insights & export CSV"
+            >
+              <BarChart3 size={14} />
+              <span>Insights</span>
+            </button>
+            <button
+              className={`${ui.btnSecondary} ${ui.btnSm}`}
               onClick={() => setShowRecurringModal(true)}
               title="Manage recurring expenses"
             >
@@ -1643,7 +2264,7 @@ export default function Expenses() {
             onClick={() => setShowBalanceModal(true)}
           >
             <div className="flex items-center justify-between">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.4px] text-sage-gray">You're owed</p>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.4px] text-sage-gray">You&apos;re owed</p>
               <ChevronRight size={13} className="text-sage-gray" />
             </div>
             <p className="text-[20px] font-extrabold leading-tight my-1 text-success">
@@ -1658,10 +2279,163 @@ export default function Expenses() {
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-sage-gray pointer-events-none" />
             <input
               className={`${ui.input} !pl-[34px]`}
-              placeholder="Search expenses or payer..."
+              placeholder="Search expenses, category, or notes..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
+          </div>
+          <button
+            type="button"
+            className={`${showFilters || payerFilter || memberFilter || datePreset !== 'all' ? ui.btnPrimary : ui.btnSecondary} ${ui.btnSm} shrink-0`}
+            onClick={() => setShowFilters((p) => !p)}
+            title="Toggle date & member filters"
+          >
+            <SlidersHorizontal size={14} />
+            <span className="hidden sm:inline">Filters</span>
+          </button>
+        </div>
+
+        {/* Date Presets */}
+        <div className="flex items-center gap-1.5 flex-wrap mb-2">
+          {[
+            { key: 'all', label: 'All time' },
+            { key: 'this_month', label: 'This month' },
+            { key: 'last_month', label: 'Last month' },
+            { key: 'custom', label: 'Custom' },
+          ].map((preset) => (
+            <button
+              key={preset.key}
+              type="button"
+              onClick={() => {
+                setDatePreset(preset.key);
+                if (preset.key === 'custom' && !customFrom && !customTo) {
+                  setCustomFrom(getLocalDateStr(-30));
+                  setCustomTo(getLocalDateStr(0));
+                }
+              }}
+              className={`${ui.chipBase} !text-[11px] shrink-0 ${
+                datePreset === preset.key ? ui.chipActive : ui.chipInactive
+              }`}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+
+        {datePreset === 'custom' && (
+          <div className="grid grid-cols-2 gap-2 mb-2.5">
+            <div>
+              <label className="text-[10.5px] font-semibold text-sage-gray block mb-0.5">From</label>
+              <input
+                type="date"
+                className={`${ui.input} !py-1.5 !text-[12px]`}
+                value={customFrom}
+                onChange={(e) => setCustomFrom(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="text-[10.5px] font-semibold text-sage-gray block mb-0.5">To</label>
+              <input
+                type="date"
+                className={`${ui.input} !py-1.5 !text-[12px]`}
+                value={customTo}
+                onChange={(e) => setCustomTo(e.target.value)}
+              />
+            </div>
+          </div>
+        )}
+
+        {showFilters && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2.5 p-3 rounded-xl bg-secondary/60 border border-border">
+            <div>
+              <label className="text-[10.5px] font-semibold text-sage-gray block mb-1">Paid by</label>
+              <select
+                className={`${ui.input} !py-1.5 !text-[12px]`}
+                value={payerFilter}
+                onChange={(e) => setPayerFilter(e.target.value)}
+              >
+                <option value="">Any payer</option>
+                {(members || []).map((m) => {
+                  const mId = (m.id || m._id).toString();
+                  return (
+                    <option key={mId} value={mId}>
+                      {mId === currentUserId ? 'You' : m.name}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+            <div>
+              <label className="text-[10.5px] font-semibold text-sage-gray block mb-1">Includes member</label>
+              <select
+                className={`${ui.input} !py-1.5 !text-[12px]`}
+                value={memberFilter}
+                onChange={(e) => setMemberFilter(e.target.value)}
+              >
+                <option value="">Any member</option>
+                {(members || []).map((m) => {
+                  const mId = (m.id || m._id).toString();
+                  return (
+                    <option key={mId} value={mId}>
+                      {mId === currentUserId ? 'You' : m.name}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <button
+            type="button"
+            onClick={() => setCategoryFilter('All')}
+            className={`${ui.chipBase} !text-[11px] shrink-0 ${
+              categoryFilter === 'All' ? ui.chipActive : ui.chipInactive
+            }`}
+          >
+            All
+          </button>
+          {EXPENSE_CATEGORIES.map((cat) => {
+            const color = getCategoryColor(cat);
+            const active = categoryFilter === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCategoryFilter(cat)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 border transition-colors cursor-pointer ${
+                  active ? 'border-transparent text-white' : 'bg-secondary text-charcoal border-border hover:border-forest'
+                }`}
+                style={active ? { backgroundColor: color } : undefined}
+              >
+                {renderCategoryIcon(cat, 11)}
+                <span>{cat}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Filtered Total Summary */}
+        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-secondary/50 border border-border mb-2.5 text-[12px]">
+          <span className="text-sage-gray">
+            {serverPageData.loading
+              ? 'Filtering...'
+              : `${filteredTotalCount} expense${filteredTotalCount === 1 ? '' : 's'}${hasActiveFilters ? ' matching' : ''}`}
+          </span>
+          <div className="flex items-center gap-2.5">
+            <span className="font-extrabold text-charcoal">
+              Total: {formatCurrency(filteredTotalAmount)}
+            </span>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="text-[11px] font-semibold text-forest hover:underline cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
           </div>
         </div>
 
@@ -1724,8 +2498,22 @@ export default function Expenses() {
                   <div className="flex items-start sm:items-center gap-3 px-4 py-3.5">
                     <Avatar name={expense.payer} size="sm" />
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-[14px] font-bold text-charcoal truncate">{expense.title}</span>
+                        <CategoryBadge category={expense.category || 'Other'} size="xs" />
+                        {expense.disputed && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-warning/15 text-warning text-[10px] font-bold">
+                            <AlertTriangle size={9} /> Disputed
+                          </span>
+                        )}
+                        {expense.commentCount > 0 && (
+                          <span className="inline-flex items-center gap-0.5 text-[10.5px] font-semibold text-sage-gray">
+                            <MessageSquare size={10} /> {expense.commentCount}
+                          </span>
+                        )}
+                        {expense.receipt && (
+                          <ImageIcon size={12} className="text-forest shrink-0" title="Receipt attached" />
+                        )}
                       </div>
                       <p className="text-[11.5px] text-sage-gray mt-0.5 truncate">
                         Paid by {isPayer ? 'You' : expense.payer} · {expense.date || 'Recent'}
@@ -1811,28 +2599,63 @@ export default function Expenses() {
         </AnimatePresence>
       </motion.div>
 
+      {serverPageData.hasMore && (
+        <div className="flex justify-center mt-3 mb-2">
+          <button
+            type="button"
+            className={`${ui.btnSecondary} ${ui.btnSm}`}
+            disabled={serverPageData.loadingMore}
+            onClick={() => runServerFilter(serverPageData.page + 1, true)}
+          >
+            {serverPageData.loadingMore
+              ? 'Loading more...'
+              : `Load more (${filtered.length} of ${filteredTotalCount})`}
+          </button>
+        </div>
+      )}
+
       <ExpenseDetailModal
         isOpen={!!viewingExpense}
         onClose={() => setViewingExpense(null)}
         expense={viewingExpense}
         currentUserId={currentUserId}
         currentUserName={currentUserName}
+        isAdmin={isAdmin}
         canModify={viewingExpense ? canModifyExpense(viewingExpense) : false}
         onEdit={(exp) => setEditingExpense(exp)}
         onDelete={(id) => setConfirmDeleteExpense(id)}
+        onExpenseUpdated={(updated) => {
+          setViewingExpense(updated);
+          setServerPageData((prev) =>
+            prev.items
+              ? { ...prev, items: prev.items.map((e) => (e.id === updated.id ? updated : e)) }
+              : prev
+          );
+        }}
       />
 
-      <ExpenseFormModal
-        isOpen={showAdd || !!editingExpense}
-        onClose={() => {
-          setShowAdd(false);
-          setEditingExpense(null);
-        }}
-        onSave={handleSaveExpense}
-        expenseToEdit={editingExpense}
-      />
+      {(showAdd || !!editingExpense) && (
+        <ExpenseFormModal
+          key={editingExpense?.id || 'new-expense'}
+          isOpen
+          onClose={() => {
+            setShowAdd(false);
+            setEditingExpense(null);
+          }}
+          onSave={handleSaveExpense}
+          expenseToEdit={editingExpense}
+        />
+      )}
 
       <RecurringExpensesModal isOpen={showRecurringModal} onClose={() => setShowRecurringModal(false)} />
+
+      <ExpenseInsightsModal
+        isOpen={showInsightsModal}
+        onClose={() => setShowInsightsModal(false)}
+        expenses={expenses}
+        members={members}
+        currentUserId={currentUserId}
+      />
 
       <BalanceModal
         isOpen={showBalanceModal}
@@ -1840,25 +2663,43 @@ export default function Expenses() {
         balances={balances}
         settlements={settlements}
         settlementPlan={settlementPlan}
+        currentUserId={currentUserId}
+        isAdmin={isAdmin}
         onSettleClick={(debt) => setActiveSettleDebt(debt)}
         onToggleSmart={handleToggleSmart}
         onOpenPlanModal={() => setShowPlanModal(true)}
         onDeleteSettlement={(stId) => setConfirmDeleteSettlement(stId)}
+        onExplainUser={(userObj) => setExplainCounterparty(userObj)}
       />
 
-      <SettleModal
-        isOpen={!!activeSettleDebt}
-        onClose={() => setActiveSettleDebt(null)}
-        debt={activeSettleDebt}
-        onConfirm={handleRecordSettlement}
+      <BalanceExplainModal
+        isOpen={!!explainCounterparty}
+        onClose={() => setExplainCounterparty(null)}
+        counterparty={explainCounterparty}
       />
 
-      <SmartSettlePlanModal
-        isOpen={showPlanModal}
-        onClose={() => setShowPlanModal(false)}
-        plan={settlementPlan}
-        onConfirmPlan={handleConfirmSmartPlan}
-      />
+      {activeSettleDebt && (
+        <SettleModal
+          key={activeSettleDebt.user?.id || activeSettleDebt.user?.name || 'settle'}
+          isOpen
+          onClose={() => setActiveSettleDebt(null)}
+          debt={activeSettleDebt}
+          members={members}
+          onConfirm={handleRecordSettlement}
+        />
+      )}
+
+      {showPlanModal && (
+        <SmartSettlePlanModal
+          key="smart-plan"
+          isOpen
+          onClose={() => setShowPlanModal(false)}
+          plan={settlementPlan}
+          currentUserId={currentUserId}
+          isAdmin={isAdmin}
+          onConfirmPlan={handleConfirmSmartPlan}
+        />
+      )}
 
       <ConfirmDialog
         isOpen={!!confirmDeleteExpense}

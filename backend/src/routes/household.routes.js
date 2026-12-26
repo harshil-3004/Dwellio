@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { body, param } from 'express-validator';
+import { body, param, query } from 'express-validator';
 import validate, { validateObjectId } from '../middleware/validate.js';
 import auth from '../middleware/auth.js';
 import { createRateLimiter } from '../middleware/rateLimit.js';
@@ -62,11 +62,33 @@ router.post(
 );
 
 router.delete('/:id/members/:userId', validateHouseholdParam, validateObjectId('userId'), ctrl.removeMember);
+router.patch(
+  '/:id/members/:userId/role',
+  validateHouseholdParam,
+  validateObjectId('userId'),
+  [body('role').isIn(['Admin', 'Member']).withMessage('Role must be Admin or Member')],
+  validate,
+  ctrl.updateMemberRole
+);
 
 // Balance & Settlement routes
 router.get('/:id/balances', validateHouseholdParam, ctrl.getBalances);
+router.get(
+  '/:id/balances/explain',
+  validateHouseholdParam,
+  [query('counterpartyId').isMongoId().withMessage('Valid counterpartyId is required.')],
+  validate,
+  ctrl.explainBalance
+);
 router.get('/:id/settlement-plan', validateHouseholdParam, ctrl.getSettlementPlan);
 router.post('/:id/smart-settle', validateHouseholdParam, ctrl.executeSmartSettle);
 router.patch('/:id/smart-settlement-toggle', validateHouseholdParam, ctrl.toggleSmartSettlement);
+router.patch(
+  '/:id/away-settings',
+  validateHouseholdParam,
+  [body('categorySkipAway').isObject().withMessage('categorySkipAway object is required')],
+  validate,
+  ctrl.updateAwaySettings
+);
 
 export default router;

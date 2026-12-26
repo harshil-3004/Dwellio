@@ -15,7 +15,7 @@ export const getAll = catchAsync(async (req, res) => {
 
 export const create = catchAsync(async (req, res) => {
   const householdId = getHouseholdId(req);
-  const { fromId, toId, amountPaise, amount, paymentMethod, note } = req.body;
+  const { fromId, toId, amountPaise, amount, paymentMethod, note, proof } = req.body;
   const clientRequestId = req.headers['x-idempotency-key'] || req.body.clientRequestId;
 
   const parsedPaise =
@@ -29,6 +29,7 @@ export const create = catchAsync(async (req, res) => {
     amountPaise: parsedPaise,
     paymentMethod: paymentMethod || 'UPI',
     note: note || '',
+    proof: proof || null,
     householdId,
     createdById: req.user._id,
     clientRequestId,

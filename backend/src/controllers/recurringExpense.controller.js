@@ -15,14 +15,17 @@ export const getAll = catchAsync(async (req, res) => {
 
 export const create = catchAsync(async (req, res) => {
   const householdId = getHouseholdId(req);
-  const { title, amount, amountPaise, payerId, participantIds, splitType, frequency, nextDueDate } = req.body;
+  const { title, category, amount, amountPaise, payerId, participantIds, splitType, shares, frequency, nextDueDate } =
+    req.body;
   const item = await recurringService.createRecurringExpense({
     title,
+    category,
     amount,
     amountPaise,
     payerId: payerId || req.user._id,
     participantIds,
     splitType,
+    shares,
     frequency,
     nextDueDate,
     createdById: req.user._id,

@@ -32,9 +32,19 @@ export function initSocket(httpServer) {
       }
 
       const decoded = jwt.verify(token, env.JWT_SECRET);
-      const user = await User.findById(decoded.id).select('-password');
-      if (!user) {
+      const user = await User.findById(decoded.id).select('-password +passwordChangedAt');
+      if (!user || user.isDeleted) {
         return next(new Error('User not found'));
+      }
+
+      if (decoded.tv !== undefined && decoded.tv !== (user.tokenVersion || 0)) {
+        return next(new Error('Session invalidated due to password change'));
+      }
+      if (decoded.tv === undefined && user.passwordChangedAt && decoded.iat) {
+        const changedAtSec = Math.floor(user.passwordChangedAt.getTime() / 1000);
+        if (decoded.iat < changedAtSec) {
+          return next(new Error('Session invalidated due to password change'));
+        }
       }
 
       socket.user = user;

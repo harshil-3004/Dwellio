@@ -138,7 +138,11 @@ export function AuthProvider({ children }) {
   }, []);
 
   const changePassword = useCallback(async (currentPassword, newPassword) => {
-    return api.put('/auth/password', { currentPassword, newPassword });
+    const res = await api.put('/auth/password', { currentPassword, newPassword });
+    if (res?.token) {
+      localStorage.setItem('dwellio_token', res.token);
+    }
+    return res;
   }, []);
 
   const deleteAccount = useCallback(
@@ -184,6 +188,7 @@ export function AuthProvider({ children }) {
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be used within AuthProvider');

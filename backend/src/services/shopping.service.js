@@ -126,7 +126,7 @@ export async function removeShoppingItem(itemId, userId, householdId, emitSocket
 
 function formatShoppingForFrontend(doc) {
   const json = doc.toJSON();
-  json.addedBy = doc.addedBy?.name || 'Unknown';
+  json.addedBy = doc.addedBy?.name || 'Former Member';
   json.addedById = doc.addedBy?._id || doc.addedBy;
   return json;
 }

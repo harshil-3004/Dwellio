@@ -1,19 +1,24 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, X } from 'lucide-react';
+import { Plus, X, Receipt, Check } from 'lucide-react';
 import { useHousehold } from '../context/HouseholdContext';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import Avatar from '../components/ui/Avatar';
+import Modal from '../components/ui/Modal';
 import EmptyState from '../components/ui/EmptyState';
-import { CATEGORY_COLORS } from '../utils/constants';
+import { CATEGORY_COLORS, EXPENSE_CATEGORIES } from '../utils/constants';
+import { formatCurrency } from '../utils/formatCurrency';
 import { ui } from '../utils/styles';
 
 const SHOPPING_CATEGORIES = Object.keys(CATEGORY_COLORS);
 
 export default function Shopping() {
   const navigate = useNavigate();
-  const { shopping, hasHousehold, loading, toggleShopping, addShopping, removeShopping } = useHousehold();
+  const { user } = useAuth();
+  const { members, shopping, hasHousehold, loading, toggleShopping, addShopping, removeShopping, addExpense } =
+    useHousehold();
   const toast = useToast();
   const [newItem, setNewItem] = useState('');
   const [newQty, setNewQty] = useState('');
@@ -21,6 +26,23 @@ export default function Shopping() {
   const [showInput, setShowInput] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const inputRef = useRef(null);
+
+  // Split Cart Checkout modal
+  const [showCheckoutModal, setShowCheckoutModal] = useState(false);
+  const [checkoutTitle, setCheckoutTitle] = useState('');
+  const [checkoutAmount, setCheckoutAmount] = useState('');
+  const [checkoutCategory, setCheckoutCategory] = useState('Groceries');
+  const [checkoutPayerId, setCheckoutPayerId] = useState('');
+  const [checkoutParticipants, setCheckoutParticipants] = useState([]);
+  const [clearDoneAfterCheckout, setClearDoneAfterCheckout] = useState(true);
+  const [checkingOut, setCheckingOut] = useState(false);
+
+  const currentUserId = (user?.id || user?._id || '').toString();
+  const currentUserName = user?.name || 'You';
+  const memberList = useMemo(
+    () => (members?.length > 0 ? members : [{ id: currentUserId || 'self', name: currentUserName }]),
+    [members, currentUserId, currentUserName]
+  );
 
   async function handleAdd() {
     if (!newItem.trim() || submitting) return;
@@ -61,6 +83,49 @@ export default function Shopping() {
       toast.info('Item removed');
     } catch (err) {
       toast.error(err.message || 'Failed to remove item');
+    }
+  }
+
+  function openCheckoutModal(doneItems) {
+    const names = doneItems.slice(0, 4).map((i) => i.label);
+    const suffix = doneItems.length > 4 ? ` +${doneItems.length - 4} more` : '';
+    setCheckoutTitle(`Groceries: ${names.join(', ')}${suffix}`);
+    setCheckoutAmount('');
+    setCheckoutCategory('Groceries');
+    const allIds = memberList.map((m) => (m.id || m._id).toString());
+    setCheckoutPayerId(allIds.includes(currentUserId) ? currentUserId : allIds[0] || '');
+    setCheckoutParticipants(allIds);
+    setClearDoneAfterCheckout(true);
+    setShowCheckoutModal(true);
+  }
+
+  async function handleCheckoutSubmit(e) {
+    e.preventDefault();
+    const parsed = parseFloat(checkoutAmount);
+    if (!checkoutTitle.trim() || !parsed || parsed <= 0 || checkoutParticipants.length === 0) {
+      toast.error('Enter a valid title, amount, and at least 1 participant');
+      return;
+    }
+    setCheckingOut(true);
+    try {
+      await addExpense({
+        title: checkoutTitle.trim(),
+        category: checkoutCategory,
+        description: `Checked out ${done.length} item(s) from Shopping List`,
+        amount: parsed,
+        payerId: checkoutPayerId || currentUserId,
+        splitType: 'equal',
+        participantIds: checkoutParticipants,
+      });
+      if (clearDoneAfterCheckout) {
+        await Promise.allSettled(done.map((item) => removeShopping(item.id)));
+      }
+      toast.success('Shopping run logged to shared Expenses!');
+      setShowCheckoutModal(false);
+    } catch (err) {
+      toast.error(err.message || 'Failed to log shopping expense');
+    } finally {
+      setCheckingOut(false);
     }
   }
 
@@ -222,11 +287,18 @@ export default function Shopping() {
           <div className={`${ui.card} mt-2`}>
             <div className={`${ui.cardHeader} !py-2 !px-4`}>
               <span className="text-[11px] font-semibold text-sage-gray">In cart ({done.length})</span>
+              <button
+                type="button"
+                className={`${ui.btnPrimary} ${ui.btnSm} !text-[11px] !py-1`}
+                onClick={() => openCheckoutModal(done)}
+              >
+                <Receipt size={12} /> Split as Expense
+              </button>
             </div>
             {done.map((item) => (
               <div
                 key={item.id}
-                className="flex items-center gap-3 px-4 py-2.5 border-b border-border last:border-b-0 opacity-50"
+                className="flex items-center gap-3 px-4 py-2.5 border-b border-border last:border-b-0 opacity-60"
               >
                 <div className="w-5 h-5 rounded-full bg-success flex items-center justify-center shrink-0">
                   <svg width="9" height="7" viewBox="0 0 9 7" fill="none">
@@ -235,7 +307,10 @@ export default function Shopping() {
                 </div>
                 <span className="flex-1 min-w-0 break-words text-[13px] text-sage-gray line-through">{item.label}</span>
                 {item.quantity && <span className="text-[11px] text-sage-gray shrink-0">{item.quantity}</span>}
-                <button className="text-[11px] text-sage-gray hover:text-charcoal cursor-pointer" onClick={() => handleToggle(item)}>
+                <button
+                  className="text-[11px] text-sage-gray hover:text-charcoal cursor-pointer"
+                  onClick={() => handleToggle(item)}
+                >
                   Undo
                 </button>
               </div>
@@ -243,6 +318,111 @@ export default function Shopping() {
           </div>
         )}
       </motion.div>
+
+      <Modal isOpen={showCheckoutModal} onClose={() => setShowCheckoutModal(false)} title="Checkout cart to Expenses">
+        <form onSubmit={handleCheckoutSubmit} className="flex flex-col gap-3">
+          <div>
+            <label className={ui.label}>Expense Title</label>
+            <input
+              className={ui.input}
+              value={checkoutTitle}
+              onChange={(e) => setCheckoutTitle(e.target.value)}
+              required
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label className={ui.label}>Total Receipt Amount (₹)</label>
+              <input
+                type="number"
+                step="0.01"
+                className={ui.input}
+                placeholder="0.00"
+                value={checkoutAmount}
+                onChange={(e) => setCheckoutAmount(e.target.value)}
+                autoFocus
+                required
+              />
+            </div>
+            <div>
+              <label className={ui.label}>Category</label>
+              <select
+                className={ui.input}
+                value={checkoutCategory}
+                onChange={(e) => setCheckoutCategory(e.target.value)}
+              >
+                {EXPENSE_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className={ui.label}>Paid By</label>
+            <div className="flex flex-wrap gap-1.5">
+              {memberList.map((m) => {
+                const mId = (m.id || m._id).toString();
+                return (
+                  <button
+                    key={mId}
+                    type="button"
+                    className={`${ui.chipBase} ${checkoutPayerId === mId ? ui.chipActive : ui.chipInactive}`}
+                    onClick={() => setCheckoutPayerId(mId)}
+                  >
+                    {mId === currentUserId ? 'You' : m.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div>
+            <label className={ui.label}>Split Between</label>
+            <div className="flex flex-wrap gap-1.5">
+              {memberList.map((m) => {
+                const mId = (m.id || m._id).toString();
+                const selected = checkoutParticipants.includes(mId);
+                return (
+                  <button
+                    key={mId}
+                    type="button"
+                    className={`${ui.chipBase} ${selected ? ui.chipActive : ui.chipInactive}`}
+                    onClick={() =>
+                      setCheckoutParticipants((prev) =>
+                        prev.includes(mId)
+                          ? prev.length > 1
+                            ? prev.filter((id) => id !== mId)
+                            : prev
+                          : [...prev, mId]
+                      )
+                    }
+                  >
+                    {selected && <Check size={11} />}
+                    {mId === currentUserId ? 'You' : m.name}
+                  </button>
+                );
+              })}
+            </div>
+            {parseFloat(checkoutAmount) > 0 && checkoutParticipants.length > 0 && (
+              <p className="text-[11px] text-forest font-semibold mt-1.5">
+                {formatCurrency(parseFloat(checkoutAmount) / checkoutParticipants.length)} each
+              </p>
+            )}
+          </div>
+          <label className="flex items-center gap-2 text-[12.5px] text-charcoal cursor-pointer">
+            <input
+              type="checkbox"
+              checked={clearDoneAfterCheckout}
+              onChange={(e) => setClearDoneAfterCheckout(e.target.checked)}
+            />
+            <span>Remove {done.length} purchased item(s) from In cart after logging</span>
+          </label>
+          <button type="submit" className={`${ui.btnPrimary} py-3`} disabled={checkingOut}>
+            {checkingOut ? 'Logging...' : 'Log Expense & Split'}
+          </button>
+        </form>
+      </Modal>
     </div>
   );
 }

@@ -2,9 +2,10 @@ import Settlement from '../models/Settlement.js';
 import User from '../models/User.js';
 import Household from '../models/Household.js';
 import AppError from '../utils/AppError.js';
+import { validateImageDataUrl } from '../utils/imageDataUrl.js';
 import { createActivity } from './activity.service.js';
 import { fanOutNotification } from './notification.service.js';
-import { getHouseholdDebtGraph, calculateHouseholdBalances } from './balance.service.js';
+import { getHouseholdDebtGraph } from './balance.service.js';
 
 /**
  * Record a peer-to-peer settlement payment.
@@ -15,6 +16,7 @@ export async function recordSettlement({
   amountPaise,
   paymentMethod = 'UPI',
   note = '',
+  proof = null,
   householdId,
   createdById,
   clientRequestId = null,
@@ -57,6 +59,20 @@ export async function recordSettlement({
     throw new AppError('Recipient is not a member of this household.', 400);
   }
 
+  // Authorization: only payer, recipient, or household Admin may record a settlement
+  const actor = await User.findById(createdById);
+  if (!actor || actor.isDeleted) {
+    throw new AppError('Acting user not found.', 404);
+  }
+  const actorIdStr = createdById.toString();
+  const isAuthorizedActor =
+    actor.role === 'Admin' ||
+    actorIdStr === fromId.toString() ||
+    actorIdStr === toId.toString();
+  if (!isAuthorizedActor) {
+    throw new AppError('Only the payer, the recipient, or a household admin can record this settlement.', 403);
+  }
+
   // Validate that settlement amount does not exceed outstanding debt
   const { netPairwiseDebts, memberNetBalances } = await getHouseholdDebtGraph(householdId);
   const directDebt = netPairwiseDebts.find(
@@ -92,6 +108,11 @@ export async function recordSettlement({
     throw new AppError('Payer or recipient account was not found.', 404);
   }
 
+  const validatedProof = validateImageDataUrl(proof, {
+    maxBytes: 1_500_000,
+    fieldLabel: 'Payment proof image',
+  }) || null;
+
   // Create the settlement record
   const settlement = await Settlement.create({
     household: householdId,
@@ -100,6 +121,7 @@ export async function recordSettlement({
     amountPaise,
     paymentMethod,
     note: note || '',
+    proof: validatedProof,
     createdBy: createdById,
     clientRequestId,
     status: 'active',
@@ -233,18 +255,41 @@ export async function executeSmartSettlementPlan({
   transactions,
   paymentMethod = 'UPI',
   note = 'Smart settlement plan',
+  batchClientRequestId = null,
   emitSocket = null,
 }) {
   if (!Array.isArray(transactions) || transactions.length === 0) {
     throw new AppError('No transactions provided in settlement plan.', 400);
   }
 
+  // Validate caller authorization for every transaction upfront before mutating the ledger
+  const actor = await User.findById(createdById);
+  if (!actor || actor.isDeleted) {
+    throw new AppError('Acting user not found.', 404);
+  }
+  const actorIdStr = createdById.toString();
+  const isAdmin = actor.role === 'Admin';
+  if (!isAdmin) {
+    for (const tx of transactions) {
+      const fromId = (tx.from?.id || tx.fromId || tx.from || '').toString();
+      const toId = (tx.to?.id || tx.toId || tx.to || '').toString();
+      if (actorIdStr !== fromId && actorIdStr !== toId) {
+        throw new AppError(
+          'Only a household admin can record settlements between two other members. Please execute only your own transactions.',
+          403
+        );
+      }
+    }
+  }
+
   const createdSettlements = [];
   try {
-    for (const tx of transactions) {
+    for (let idx = 0; idx < transactions.length; idx++) {
+      const tx = transactions[idx];
       const fromId = tx.from?.id || tx.fromId || tx.from;
       const toId = tx.to?.id || tx.toId || tx.to;
       const amountPaise = tx.amountPaise || Math.round((tx.amount || 0) * 100);
+      const itemClientRequestId = batchClientRequestId ? `${batchClientRequestId}_${idx}` : null;
 
       const st = await recordSettlement({
         fromId,
@@ -254,6 +299,7 @@ export async function executeSmartSettlementPlan({
         note: tx.note || note,
         householdId,
         createdById,
+        clientRequestId: itemClientRequestId,
         emitSocket,
       });
       createdSettlements.push(st);

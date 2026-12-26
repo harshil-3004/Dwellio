@@ -64,6 +64,16 @@ const householdSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    categorySkipAway: {
+      Rent: { type: Boolean, default: false },
+      Groceries: { type: Boolean, default: true },
+      Utilities: { type: Boolean, default: false },
+      Internet: { type: Boolean, default: false },
+      Food: { type: Boolean, default: true },
+      Household: { type: Boolean, default: false },
+      Transport: { type: Boolean, default: false },
+      Other: { type: Boolean, default: false },
+    },
   },
   {
     timestamps: true,

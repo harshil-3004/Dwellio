@@ -18,6 +18,7 @@ router.post(
     body('amountPaise').optional().isInt({ gt: 0 }).withMessage('amountPaise must be greater than 0'),
     body('paymentMethod').optional().isIn(['UPI', 'Cash', 'Bank Transfer', 'Other']).withMessage('Invalid payment method'),
     body('note').optional().isString().isLength({ max: 200 }).withMessage('Note cannot exceed 200 characters'),
+    body('proof').optional({ nullable: true }).isString(),
   ],
   validate,
   ctrl.create

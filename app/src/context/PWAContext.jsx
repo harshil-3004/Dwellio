@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, useCallback } from 'rea
 
 const PWAContext = createContext(null);
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function getIsStandalone() {
   if (typeof window === 'undefined') return false;
 
@@ -110,6 +111,7 @@ export function PWAProvider({ children }) {
   return <PWAContext.Provider value={value}>{children}</PWAContext.Provider>;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function usePWA() {
   const ctx = useContext(PWAContext);
   if (!ctx) {

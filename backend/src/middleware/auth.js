@@ -22,9 +22,20 @@ export default async function auth(req, res, next) {
 
     const decoded = jwt.verify(token, env.JWT_SECRET);
 
-    const user = await User.findById(decoded.id).select('-password');
-    if (!user) {
+    const user = await User.findById(decoded.id).select('-password +passwordChangedAt');
+    if (!user || user.isDeleted) {
       throw new AppError('User no longer exists.', 401);
+    }
+
+    // Invalidate tokens minted before password change/reset
+    if (decoded.tv !== undefined && decoded.tv !== (user.tokenVersion || 0)) {
+      throw new AppError('Session expired due to a password change. Please log in again.', 401);
+    }
+    if (decoded.tv === undefined && user.passwordChangedAt && decoded.iat) {
+      const changedAtSec = Math.floor(user.passwordChangedAt.getTime() / 1000);
+      if (decoded.iat < changedAtSec) {
+        throw new AppError('Session expired due to a password change. Please log in again.', 401);
+      }
     }
 
     req.user = user;

@@ -12,6 +12,7 @@ import {
   Sparkles,
   Home as HomeIcon,
   KeyRound,
+  UtensilsCrossed,
 } from 'lucide-react';
 import { useHousehold } from '../context/HouseholdContext';
 import { useAuth } from '../context/AuthContext';
@@ -22,7 +23,7 @@ import Modal from '../components/ui/Modal';
 import { SkeletonCard } from '../components/ui/Skeleton';
 import TestNotificationModal from '../components/ui/TestNotificationModal';
 import { formatCurrency } from '../utils/formatCurrency';
-import { getGreeting } from '../utils/helpers';
+import { getGreeting, getLocalDateStr } from '../utils/helpers';
 import { ui } from '../utils/styles';
 
 const stagger = {
@@ -49,6 +50,7 @@ export default function Home() {
     chores,
     bills,
     shopping,
+    meals,
     activity,
     loading,
     hasHousehold,
@@ -133,6 +135,9 @@ export default function Home() {
     (bills || []).find((b) => b.status === 'overdue') ||
     (bills || []).find((b) => b.status !== 'paid');
   const pendingShopping = (shopping || []).filter((s) => !s.done);
+  const todayIso = getLocalDateStr(0);
+  const todayMeals = (meals || []).filter((m) => m.date === todayIso);
+  const todayMealPlates = todayMeals.reduce((sum, m) => sum + (m.counts?.totalPlates || 0), 0);
 
   return (
     <div className={ui.page}>
@@ -149,15 +154,17 @@ export default function Home() {
             </h1>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              className={`${ui.btnSecondary} ${ui.btnSm} !px-2.5 !py-1.5 !text-[11px] !font-bold !rounded-[10px]`}
-              onClick={() => setShowTestModal(true)}
-              title="Test Notifications"
-            >
-              <Sparkles size={13} className="text-terracotta" />
-              <span>Test</span>
-            </button>
+            {import.meta.env.DEV && (
+              <button
+                type="button"
+                className={`${ui.btnSecondary} ${ui.btnSm} !px-2.5 !py-1.5 !text-[11px] !font-bold !rounded-[10px]`}
+                onClick={() => setShowTestModal(true)}
+                title="Test Notifications"
+              >
+                <Sparkles size={13} className="text-terracotta" />
+                <span>Test</span>
+              </button>
+            )}
             <button
               type="button"
               className="w-9 h-9 rounded-full bg-secondary hover:bg-border flex items-center justify-center relative text-charcoal transition-colors"
@@ -394,6 +401,26 @@ export default function Home() {
               </motion.div>
             )}
 
+              <motion.button
+                variants={fadeUp}
+                type="button"
+                className={`${ui.card} flex items-center gap-3 px-4 py-3 mb-2.5 w-full text-left hover:border-forest`}
+                onClick={() => navigate('/meals')}
+              >
+                <div className="w-8 h-8 rounded-lg bg-forest/10 text-forest flex items-center justify-center shrink-0">
+                  <UtensilsCrossed size={14} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-[13px] font-semibold text-charcoal">Today&apos;s meals & cook count</p>
+                  <p className="text-[11px] text-sage-gray mt-px truncate">
+                    {todayMealPlates > 0
+                      ? `${todayMealPlates} plate${todayMealPlates === 1 ? '' : 's'} marked IN across today's meals`
+                      : 'Tap to mark if you are IN or OUT for today'}
+                  </p>
+                </div>
+                <ChevronRight size={16} className="text-sage-gray" />
+              </motion.button>
+
             <motion.div variants={fadeUp} className="mb-2.5">
               <p className="text-[11px] font-semibold text-sage-gray uppercase tracking-[0.5px] mb-2.5">
                 Quick actions
@@ -402,7 +429,7 @@ export default function Home() {
                 {[
                   { icon: '₹', label: 'Add expense', path: '/expenses' },
                   { icon: '⚡', label: 'Pay bill', path: '/bills' },
-                  { icon: '✓', label: 'Add chore', path: '/chores' },
+                  { icon: '🍽️', label: 'Meals', path: '/meals' },
                   { icon: '🛒', label: 'Add item', path: '/shopping' },
                 ].map((action) => (
                   <button
@@ -514,7 +541,9 @@ export default function Home() {
         </form>
       </Modal>
 
-      <TestNotificationModal isOpen={showTestModal} onClose={() => setShowTestModal(false)} />
+      {import.meta.env.DEV && (
+        <TestNotificationModal isOpen={showTestModal} onClose={() => setShowTestModal(false)} />
+      )}
     </div>
   );
 }

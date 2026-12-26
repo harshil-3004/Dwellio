@@ -38,6 +38,10 @@ const settlementSchema = new mongoose.Schema(
       default: '',
       maxlength: [200, 'Note cannot exceed 200 characters'],
     },
+    proof: {
+      type: String,
+      default: null,
+    },
     relatedExpenses: [
       {
         type: mongoose.Schema.Types.ObjectId,

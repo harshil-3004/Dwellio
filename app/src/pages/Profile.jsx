@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { User, Home, Bell, Sun, Moon, Shield, Info, ChevronRight, LogOut, Download } from 'lucide-react';
+import { User, Home, Bell, Sun, Moon, Shield, Info, ChevronRight, LogOut, Download, FileSpreadsheet } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useHousehold } from '../context/HouseholdContext';
 import { useToast } from '../context/ToastContext';
@@ -11,6 +11,7 @@ import Avatar from '../components/ui/Avatar';
 import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import TestNotificationModal from '../components/ui/TestNotificationModal';
+import { exportRowsToCsv } from '../utils/helpers';
 import { ui } from '../utils/styles';
 
 export default function Profile() {
@@ -18,7 +19,14 @@ export default function Profile() {
   const { household, members, expenses, bills, settlements, toggleSmartSettlement } = useHousehold();
   const toast = useToast();
   const navigate = useNavigate();
-  const { openNotificationCenter, unreadCount } = useNotification();
+  const {
+    openNotificationCenter,
+    unreadCount,
+    pushSupported,
+    pushSubscribed,
+    subscribeToPush,
+    unsubscribeFromPush,
+  } = useNotification();
   const { isStandalone, isInstallable, promptInstall } = usePWA();
 
   const [darkMode, setDarkMode] = useState(
@@ -34,8 +42,8 @@ export default function Profile() {
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
-  // Form states
   const [profileName, setProfileName] = useState(user?.name || '');
+  const [profileUpi, setProfileUpi] = useState(user?.upiId || '');
   const [currentPwd, setCurrentPwd] = useState('');
   const [newPwd, setNewPwd] = useState('');
   const [confirmPwd, setConfirmPwd] = useState('');
@@ -43,39 +51,41 @@ export default function Profile() {
   const [feedbackText, setFeedbackText] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const [toggles, setToggles] = useState({
+  const toggles = {
     expense: user?.notificationPreferences?.expense ?? true,
     bill: user?.notificationPreferences?.bill ?? true,
     chore: user?.notificationPreferences?.chore ?? true,
+    shopping: user?.notificationPreferences?.shopping ?? true,
+    meal: user?.notificationPreferences?.meal ?? true,
     announcement: user?.notificationPreferences?.announcement ?? true,
-  });
+  };
 
-  useEffect(() => {
-    if (user) {
-      setProfileName(user.name || '');
-      if (user.theme) {
-        setDarkMode(user.theme === 'dark');
-      }
-      if (user.notificationPreferences) {
-        setToggles({
-          expense: user.notificationPreferences.expense ?? true,
-          bill: user.notificationPreferences.bill ?? true,
-          chore: user.notificationPreferences.chore ?? true,
-          announcement: user.notificationPreferences.announcement ?? true,
-        });
-      }
-    }
-  }, [user]);
+  function openEditModal() {
+    setProfileName(user?.name || '');
+    setProfileUpi(user?.upiId || '');
+    setShowEditProfile(true);
+  }
 
   async function handleTogglePref(prefKey) {
     const nextVal = !toggles[prefKey];
-    const nextToggles = { ...toggles, [prefKey]: nextVal };
-    setToggles(nextToggles);
     try {
       await updateProfile({ notificationPreferences: { [prefKey]: nextVal } });
     } catch (err) {
-      setToggles(toggles);
       toast.error(err.message || 'Failed to save notification preference');
+    }
+  }
+
+  async function handleTogglePush() {
+    try {
+      if (pushSubscribed) {
+        await unsubscribeFromPush();
+        toast.info('Background Web Push disabled for this device');
+      } else {
+        await subscribeToPush();
+        toast.success('Background Web Push enabled!');
+      }
+    } catch (err) {
+      toast.error(err.message || 'Failed to update Web Push subscription');
     }
   }
 
@@ -99,7 +109,7 @@ export default function Profile() {
     }
     setSaving(true);
     try {
-      await updateProfile({ name: profileName.trim() });
+      await updateProfile({ name: profileName.trim(), upiId: profileUpi.trim() });
       toast.success('Profile updated');
       setShowEditProfile(false);
     } catch (err) {
@@ -155,8 +165,10 @@ export default function Profile() {
   function handleExportData() {
     const exportPayload = {
       exportedAt: new Date().toISOString(),
-      user: { name: user?.name, email: user?.email, role: user?.role },
-      household: household ? { name: household.name, location: household.location, members: (members || []).map((m) => m.name) } : null,
+      user: { name: user?.name, email: user?.email, role: user?.role, upiId: user?.upiId || '' },
+      household: household
+        ? { name: household.name, location: household.location, members: (members || []).map((m) => m.name) }
+        : null,
       expensesCount: expenses?.length || 0,
       expenses: expenses || [],
       settlements: settlements || [],
@@ -169,7 +181,26 @@ export default function Profile() {
     a.download = `dwellio-export-${new Date().toISOString().split('T')[0]}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    toast.success('Household summary exported');
+    toast.success('Household JSON exported');
+  }
+
+  function handleExportCsv() {
+    const rows = (expenses || []).map((e) => [
+      e.date || '',
+      e.title || '',
+      e.category || 'Other',
+      e.amount || 0,
+      e.payer || '',
+      e.splitType || 'equal',
+      (e.participants || []).join('; '),
+      e.settled ? 'Settled' : 'Active',
+    ]);
+    exportRowsToCsv(
+      `dwellio-expenses-${new Date().toISOString().split('T')[0]}.csv`,
+      ['Date', 'Title', 'Category', 'Amount (INR)', 'Paid By', 'Split Type', 'Participants', 'Status'],
+      rows
+    );
+    toast.success('Expenses CSV exported');
   }
 
   function handleLogout() {
@@ -184,9 +215,9 @@ export default function Profile() {
       icon: User,
       items: [
         {
-          label: 'Personal info',
-          sub: `${user?.name || 'Roommate'} · ${user?.email || 'No email'}`,
-          action: () => setShowEditProfile(true),
+          label: 'Personal info & UPI',
+          sub: `${user?.name || 'Roommate'}${user?.upiId ? ` · UPI: ${user.upiId}` : ' · Add UPI ID for instant pay links'}`,
+          action: openEditModal,
         },
         {
           label: 'Change password',
@@ -244,32 +275,61 @@ export default function Profile() {
           sub: `${unreadCount} unread update${unreadCount === 1 ? '' : 's'}`,
           action: openNotificationCenter,
         },
-        {
-          label: '🧪 Test Notifications',
-          sub: 'Simulate flatmate activity & alerts',
-          action: () => setShowTestModal(true),
-        },
+        ...(pushSupported
+          ? [
+              {
+                label: 'Background Web Push',
+                sub: pushSubscribed
+                  ? 'Subscribed on this device (alerts even when closed)'
+                  : 'Subscribe for OS alerts when Dwellio is closed',
+                toggle: true,
+                toggleState: pushSubscribed,
+                customToggle: handleTogglePush,
+              },
+            ]
+          : []),
+        ...(import.meta.env.DEV
+          ? [
+              {
+                label: '🧪 Test Notifications (Dev)',
+                sub: 'Simulate flatmate activity & OS alerts',
+                action: () => setShowTestModal(true),
+              },
+            ]
+          : []),
         {
           label: 'Expense alerts',
-          sub: 'When someone adds an expense',
+          sub: 'When someone adds an expense or settlement',
           toggle: true,
           prefKey: 'expense',
         },
         {
           label: 'Bill reminders',
-          sub: 'When bills are added or paid',
+          sub: 'When bills are added, paid, or due today',
           toggle: true,
           prefKey: 'bill',
         },
         {
           label: 'Chore reminders',
-          sub: 'When chores are assigned or completed',
+          sub: 'When chores are assigned, rotated, or completed',
           toggle: true,
           prefKey: 'chore',
         },
         {
-          label: 'Announcements',
-          sub: 'When someone posts to house',
+          label: 'Shopping list alerts',
+          sub: 'When items are added or checked off',
+          toggle: true,
+          prefKey: 'shopping',
+        },
+        {
+          label: 'Meals & cook updates',
+          sub: 'When meal menus or cook notes are updated',
+          toggle: true,
+          prefKey: 'meal',
+        },
+        {
+          label: 'Announcements & Polls',
+          sub: 'When someone posts notices or polls',
           toggle: true,
           prefKey: 'announcement',
         },
@@ -289,7 +349,7 @@ export default function Profile() {
       items: [
         {
           label: 'Data & privacy',
-          sub: 'Export data & household isolation policy',
+          sub: 'Export CSV/JSON statements & isolation policy',
           action: () => setShowPrivacyModal(true),
         },
         {
@@ -309,7 +369,7 @@ export default function Profile() {
           sub: isStandalone ? 'Installed PWA (Standalone App)' : 'Web Browser',
           noAction: true,
         },
-        { label: 'Version', sub: '1.0.0', noAction: true },
+        { label: 'Version', sub: '1.1.0', noAction: true },
         ...(!isStandalone && isInstallable
           ? [{ label: 'Install App', sub: 'Add Dwellio to home screen', action: promptInstall }]
           : []),
@@ -428,6 +488,15 @@ export default function Profile() {
             />
           </div>
           <div>
+            <label className={ui.label}>UPI ID (optional, for instant settle links)</label>
+            <input
+              className={ui.input}
+              placeholder="e.g. yourname@okicici"
+              value={profileUpi}
+              onChange={(e) => setProfileUpi(e.target.value)}
+            />
+          </div>
+          <div>
             <label className={ui.label}>Email</label>
             <input className={`${ui.input} opacity-65`} value={user?.email || ''} disabled />
           </div>
@@ -478,11 +547,16 @@ export default function Profile() {
 
       <Modal isOpen={showPrivacyModal} onClose={() => setShowPrivacyModal(false)} title="Data & Privacy" size="sm">
         <p className="text-[13px] text-sage-gray leading-relaxed mb-3.5">
-          Your expenses, bills, chores, shopping items, and announcements are strictly isolated to members of your household.
+          Your expenses, bills, chores, shopping items, meals, and announcements are strictly isolated to members of your household.
         </p>
-        <button className={`${ui.btnPrimary} w-full py-[11px]`} onClick={handleExportData}>
-          <Download size={14} /> Export Household JSON Summary
-        </button>
+        <div className="flex flex-col gap-2">
+          <button className={`${ui.btnPrimary} w-full py-[11px]`} onClick={handleExportCsv}>
+            <FileSpreadsheet size={14} /> Export Expenses CSV Statement
+          </button>
+          <button className={`${ui.btnSecondary} w-full py-[11px]`} onClick={handleExportData}>
+            <Download size={14} /> Export Full Household JSON
+          </button>
+        </div>
       </Modal>
 
       <Modal isOpen={showDeleteAccount} onClose={() => setShowDeleteAccount(false)} title="Delete account" size="sm">
@@ -521,7 +595,7 @@ export default function Profile() {
             className={ui.btnPrimary}
             disabled={!feedbackText.trim()}
             onClick={() => {
-              const summary = `Dwellio v1.0.0 (${isStandalone ? 'PWA' : 'Web'})\nFeedback: ${feedbackText.trim()}`;
+              const summary = `Dwellio v1.1.0 (${isStandalone ? 'PWA' : 'Web'})\nFeedback: ${feedbackText.trim()}`;
               navigator.clipboard?.writeText(summary);
               toast.success('Feedback summary copied to clipboard!');
               setFeedbackText('');
@@ -538,12 +612,14 @@ export default function Profile() {
         onClose={() => setShowLogout(false)}
         onConfirm={handleLogout}
         title="Sign out?"
-        message="You'll need to sign in again to access your household."
+        message="You will need to sign in again to access your household."
         confirmText="Sign out"
         variant="danger"
       />
 
-      <TestNotificationModal isOpen={showTestModal} onClose={() => setShowTestModal(false)} />
+      {import.meta.env.DEV && (
+        <TestNotificationModal isOpen={showTestModal} onClose={() => setShowTestModal(false)} />
+      )}
     </div>
   );
 }

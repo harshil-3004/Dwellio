@@ -8,7 +8,8 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "test": "node --test",
-    "seed": "node seed/seed.js"
+    "seed": "node seed/seed.js",
+    "migrate:phase1": "node scripts/migrate-phase1.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -18,7 +19,9 @@
     "express-validator": "^7.2.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.6.0",
-    "socket.io": "^4.7.5"
+    "nodemailer": "^10.6.1",
+    "socket.io": "^4.7.5",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "nodemon": "^3.1.4"
