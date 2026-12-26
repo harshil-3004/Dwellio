@@ -9,8 +9,25 @@ const billSchema = new mongoose.Schema(
     },
     amount: {
       type: Number,
-      required: [true, 'Amount is required'],
-      min: [0.01, 'Amount must be greater than 0'],
+      default: 0,
+      min: [0, 'Amount cannot be negative'],
+    },
+    amountPaise: {
+      type: Number,
+      default: null,
+    },
+    billingType: {
+      type: String,
+      enum: ['fixed', 'variable'],
+      default: 'fixed',
+    },
+    needsAmount: {
+      type: Boolean,
+      default: false,
+    },
+    cycleKey: {
+      type: String,
+      default: null,
     },
     due: {
       type: String,

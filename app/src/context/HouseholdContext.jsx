@@ -505,6 +505,10 @@ export function HouseholdProvider({ children }) {
       setShopping((prev) => [newItem, ...prev.filter((s) => s.id !== newItem.id)]);
     };
 
+    const handleShoppingUpdated = (updatedItem) => {
+      setShopping((prev) => prev.map((s) => (s.id === updatedItem.id ? updatedItem : s)));
+    };
+
     const handleShoppingToggled = (updatedItem) => {
       setShopping((prev) =>
         prev.map((s) =>
@@ -626,6 +630,7 @@ export function HouseholdProvider({ children }) {
     socket.on('bill:toggled', handleBillUpdated);
     socket.on('bill:deleted', handleBillDeleted);
     socket.on('shopping:added', handleShoppingAdded);
+    socket.on('shopping:updated', handleShoppingUpdated);
     socket.on('shopping:toggled', handleShoppingToggled);
     socket.on('shopping:removed', handleShoppingRemoved);
     socket.on('announcement:posted', handleAnnouncementPosted);
@@ -664,6 +669,7 @@ export function HouseholdProvider({ children }) {
       socket.off('bill:toggled', handleBillUpdated);
       socket.off('bill:deleted', handleBillDeleted);
       socket.off('shopping:added', handleShoppingAdded);
+      socket.off('shopping:updated', handleShoppingUpdated);
       socket.off('shopping:toggled', handleShoppingToggled);
       socket.off('shopping:removed', handleShoppingRemoved);
       socket.off('announcement:posted', handleAnnouncementPosted);
@@ -908,6 +914,9 @@ export function HouseholdProvider({ children }) {
       const created = await api.post('/bills', {
         name: bill.name,
         amount: bill.amount,
+        amountPaise: bill.amountPaise,
+        billingType: bill.billingType || 'fixed',
+        needsAmount: Boolean(bill.needsAmount),
         due: bill.due,
         dueDate: bill.dueDate,
         daysLeft: bill.daysLeft,
@@ -1005,6 +1014,28 @@ export function HouseholdProvider({ children }) {
   const removeShopping = useCallback(async (id) => {
     await api.delete(`/shopping/${id}`);
     setShopping((prev) => prev.filter((i) => i.id !== id));
+  }, []);
+
+  const updateShopping = useCallback(async (id, updates) => {
+    const updated = await api.put(`/shopping/${id}`, updates);
+    setShopping((prev) => prev.map((i) => (i.id === id ? updated : i)));
+    return updated;
+  }, []);
+
+  const claimShopping = useCallback(async (id) => {
+    const updated = await api.patch(`/shopping/${id}/claim`);
+    setShopping((prev) => prev.map((i) => (i.id === id ? updated : i)));
+    return updated;
+  }, []);
+
+  const releaseShopping = useCallback(async (id) => {
+    const updated = await api.patch(`/shopping/${id}/release`);
+    setShopping((prev) => prev.map((i) => (i.id === id ? updated : i)));
+    return updated;
+  }, []);
+
+  const fetchFrequentShopping = useCallback(async () => {
+    return api.get('/shopping/frequent?limit=8');
   }, []);
 
   // ─── MEALS ─────────────────────────────────────────────
@@ -1235,6 +1266,10 @@ export function HouseholdProvider({ children }) {
         toggleBillPaid,
         toggleShopping,
         addShopping,
+        updateShopping,
+        claimShopping,
+        releaseShopping,
+        fetchFrequentShopping,
         removeShopping,
         fetchMeals,
         upsertMealSlot,

@@ -9,6 +9,7 @@ import { ui } from './utils/styles';
 import Home from './pages/Home';
 import Expenses from './pages/Expenses';
 import Bills from './pages/Bills';
+import Rent from './pages/Rent';
 import Meals from './pages/Meals';
 import Chores from './pages/Chores';
 import Shopping from './pages/Shopping';
@@ -82,10 +83,15 @@ function JoinRedirect() {
   const [searchParams] = useSearchParams();
   const code = searchParams.get('code') || '';
   const { isAuthenticated } = useAuth();
-  if (isAuthenticated) {
-    return <Navigate to={code ? `/onboarding?code=${code}` : '/onboarding'} replace />;
+  if (code && typeof sessionStorage !== 'undefined') {
+    sessionStorage.setItem('dwellio_pending_invite', code);
   }
-  return <Navigate to={code ? `/signup?code=${code}` : '/signup'} replace />;
+  const activeCode =
+    code || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('dwellio_pending_invite') || '' : '');
+  if (isAuthenticated) {
+    return <Navigate to={activeCode ? `/onboarding?code=${encodeURIComponent(activeCode)}` : '/onboarding'} replace />;
+  }
+  return <Navigate to={activeCode ? `/signup?code=${encodeURIComponent(activeCode)}` : '/signup'} replace />;
 }
 
 export default function App() {
@@ -108,6 +114,7 @@ export default function App() {
         <Route path="/" element={<ProtectedRoute><PageTransition><Home /></PageTransition></ProtectedRoute>} />
         <Route path="/expenses" element={<ProtectedRoute><PageTransition><Expenses /></PageTransition></ProtectedRoute>} />
         <Route path="/bills" element={<ProtectedRoute><PageTransition><Bills /></PageTransition></ProtectedRoute>} />
+        <Route path="/rent" element={<ProtectedRoute><PageTransition><Rent /></PageTransition></ProtectedRoute>} />
         <Route path="/meals" element={<ProtectedRoute><PageTransition><Meals /></PageTransition></ProtectedRoute>} />
         <Route path="/chores" element={<ProtectedRoute><PageTransition><Chores /></PageTransition></ProtectedRoute>} />
         <Route path="/shopping" element={<ProtectedRoute><PageTransition><Shopping /></PageTransition></ProtectedRoute>} />

@@ -6,12 +6,15 @@ import { Home, KeyRound, ArrowRight, ArrowLeft, Check, Copy, Sparkles, Share2, L
 import { useHousehold } from '../context/HouseholdContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import api from '../utils/api';
 import { ui } from '../utils/styles';
 
 export default function Onboarding() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const codeParam = searchParams.get('code') || '';
+  const storedPending =
+    typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('dwellio_pending_invite') || '' : '';
+  const codeParam = searchParams.get('code') || storedPending;
 
   const { user, logout } = useAuth();
   const { createHousehold, joinHousehold, hasHousehold } = useHousehold();
@@ -22,8 +25,23 @@ export default function Onboarding() {
   const [locationName, setLocationName] = useState('');
   const [address, setAddress] = useState('');
   const [inviteCodeInput, setInviteCodeInput] = useState(codeParam);
+  const [invitePreview, setInvitePreview] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+
+  useEffect(() => {
+    if (!codeParam) return;
+    let active = true;
+    api
+      .get(`/households/invite-preview?code=${encodeURIComponent(codeParam)}`)
+      .then((res) => {
+        if (active && res) setInvitePreview(res);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [codeParam]);
 
   const [createdResult, setCreatedResult] = useState(null);
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState('');
@@ -93,6 +111,9 @@ export default function Onboarding() {
     setSubmitting(true);
     try {
       await joinHousehold(cleanCode);
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem('dwellio_pending_invite');
+      }
       toast.success('Successfully joined your household!');
       navigate('/');
     } catch (err) {
@@ -252,6 +273,24 @@ export default function Onboarding() {
                 </p>
               </div>
 
+              {invitePreview?.status === 'expired' && (
+                <div className="px-3.5 py-2.5 rounded-[10px] bg-warning/15 text-warning text-[13px] font-medium mb-4">
+                  {invitePreview.message}
+                </div>
+              )}
+
+              {invitePreview?.status === 'invalid' && (
+                <div className="px-3.5 py-2.5 rounded-[10px] bg-danger/10 text-danger text-[13px] font-medium mb-4">
+                  {invitePreview.message}
+                </div>
+              )}
+
+              {invitePreview?.status === 'valid' && (
+                <div className="px-3.5 py-2.5 rounded-[10px] bg-success/12 text-success text-[13px] font-medium mb-4">
+                  You&apos;re invited to join <strong>{invitePreview.householdName}</strong>!
+                </div>
+              )}
+
               {formError && (
                 <div className="px-3.5 py-2.5 rounded-[10px] bg-danger/10 text-danger text-[13px] font-medium mb-4">
                   {formError}
@@ -345,6 +384,24 @@ export default function Onboarding() {
                   Ask your flatmate for their flat's invite code or link.
                 </p>
               </div>
+
+              {invitePreview?.status === 'expired' && (
+                <div className="px-3.5 py-2.5 rounded-[10px] bg-warning/15 text-warning text-[13px] font-medium mb-4">
+                  {invitePreview.message}
+                </div>
+              )}
+
+              {invitePreview?.status === 'invalid' && (
+                <div className="px-3.5 py-2.5 rounded-[10px] bg-danger/10 text-danger text-[13px] font-medium mb-4">
+                  {invitePreview.message}
+                </div>
+              )}
+
+              {invitePreview?.status === 'valid' && (
+                <div className="px-3.5 py-2.5 rounded-[10px] bg-success/12 text-success text-[13px] font-medium mb-4">
+                  You&apos;re invited to join <strong>{invitePreview.householdName}</strong>!
+                </div>
+              )}
 
               {formError && (
                 <div className="px-3.5 py-2.5 rounded-[10px] bg-danger/10 text-danger text-[13px] font-medium mb-4">

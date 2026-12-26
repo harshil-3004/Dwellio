@@ -20,7 +20,10 @@ const validateHouseholdParam = [
   validate,
 ];
 
-// All household routes require authentication
+// Public invite preview endpoint (for clear expired/invalid link messages before login)
+router.get('/invite-preview', inviteLimiter, ctrl.previewInvite);
+
+// All household routes below require authentication
 router.use(auth);
 
 router.post(
@@ -69,6 +72,17 @@ router.patch(
   [body('role').isIn(['Admin', 'Member']).withMessage('Role must be Admin or Member')],
   validate,
   ctrl.updateMemberRole
+);
+router.patch(
+  '/:id/members/:userId/move-dates',
+  validateHouseholdParam,
+  validateObjectId('userId'),
+  [
+    body('moveInDate').optional({ nullable: true }).isString(),
+    body('moveOutDate').optional({ nullable: true }).isString(),
+  ],
+  validate,
+  ctrl.updateMemberMoveDates
 );
 
 // Balance & Settlement routes

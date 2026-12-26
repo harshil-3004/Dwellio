@@ -1,4 +1,5 @@
 import Bill from '../models/Bill.js';
+import BillPayment from '../models/BillPayment.js';
 import Household from '../models/Household.js';
 import User from '../models/User.js';
 import AppError from '../utils/AppError.js';
@@ -64,6 +65,9 @@ export async function getBills(householdId) {
 export async function addBill({
   name,
   amount,
+  amountPaise: providedPaise,
+  billingType = 'fixed',
+  needsAmount = false,
   due,
   dueDate,
   daysLeft,
@@ -108,10 +112,34 @@ export async function addBill({
     billStatus = statusFromDays(computedDays);
   }
 
-  const cleanAmount = Math.round(Number(amount) * 100) / 100;
-  if (!cleanAmount || cleanAmount <= 0) {
-    throw new AppError('Amount must be greater than 0.', 400);
+  const cleanBillingType = billingType === 'variable' ? 'variable' : 'fixed';
+  const rawPaise =
+    providedPaise !== undefined && providedPaise !== null && providedPaise !== ''
+      ? parseInt(providedPaise, 10)
+      : amount !== undefined && amount !== null && amount !== ''
+      ? Math.round(Number(amount) * 100)
+      : 0;
+
+  let resolvedAmountPaise = null;
+  let cleanAmount = 0;
+  let resolvedNeedsAmount = false;
+
+  if (cleanBillingType === 'variable' && (needsAmount || !Number.isInteger(rawPaise) || rawPaise <= 0)) {
+    resolvedNeedsAmount = true;
+    resolvedAmountPaise = null;
+    cleanAmount = 0;
+  } else {
+    if (!Number.isInteger(rawPaise) || rawPaise <= 0) {
+      throw new AppError('Amount must be greater than 0.', 400);
+    }
+    resolvedAmountPaise = rawPaise;
+    cleanAmount = rawPaise / 100;
+    resolvedNeedsAmount = false;
   }
+
+  const cycleKey = parsedDueDate
+    ? parsedDueDate.toISOString().slice(0, 7)
+    : new Date().toISOString().slice(0, 7);
 
   const cleanFrequency = BILL_FREQUENCIES.includes(recurringFrequency) ? recurringFrequency : 'none';
   const resolvedAnchorDay = parsedDueDate
@@ -121,6 +149,10 @@ export async function addBill({
   const bill = await Bill.create({
     name: name.trim(),
     amount: cleanAmount,
+    amountPaise: resolvedAmountPaise,
+    billingType: cleanBillingType,
+    needsAmount: resolvedNeedsAmount,
+    cycleKey,
     due: computedDue,
     dueDate: parsedDueDate,
     daysLeft: computedDays,
@@ -183,12 +215,21 @@ export async function updateBill(billId, householdId, rawUpdates, emitSocket) {
     existing.name = rawUpdates.name.trim();
   }
 
-  if (rawUpdates.amount !== undefined) {
-    const cleanAmount = Math.round(Number(rawUpdates.amount) * 100) / 100;
-    if (!cleanAmount || cleanAmount <= 0) {
+  if (rawUpdates.billingType === 'fixed' || rawUpdates.billingType === 'variable') {
+    existing.billingType = rawUpdates.billingType;
+  }
+
+  if (rawUpdates.amount !== undefined || rawUpdates.amountPaise !== undefined) {
+    const rawPaise =
+      rawUpdates.amountPaise !== undefined && rawUpdates.amountPaise !== null && rawUpdates.amountPaise !== ''
+        ? parseInt(rawUpdates.amountPaise, 10)
+        : Math.round(Number(rawUpdates.amount) * 100);
+    if (!Number.isInteger(rawPaise) || rawPaise <= 0) {
       throw new AppError('Amount must be greater than 0.', 400);
     }
-    existing.amount = cleanAmount;
+    existing.amountPaise = rawPaise;
+    existing.amount = rawPaise / 100;
+    existing.needsAmount = false;
   }
 
   if (typeof rawUpdates.icon === 'string' && rawUpdates.icon.trim()) {
@@ -284,13 +325,50 @@ export async function deleteBill(billId, userId, householdId, emitSocket) {
 }
 
 /**
- * Toggle a bill's paid status, optionally creating/reverting linked Expense and advancing recurring cycle.
+ * Enter or update the amount for a variable bill so it can be marked paid.
+ */
+export async function setBillAmount({ billId, householdId, amountPaise, amount, emitSocket }) {
+  const bill = await Bill.findOne({ _id: billId, household: householdId });
+  if (!bill) throw new AppError('Bill not found.', 404);
+
+  const parsedPaise =
+    amountPaise !== undefined && amountPaise !== null
+      ? parseInt(amountPaise, 10)
+      : Math.round(Number(amount) * 100);
+
+  if (!Number.isInteger(parsedPaise) || parsedPaise <= 0) {
+    throw new AppError('Amount must be greater than 0.', 400);
+  }
+
+  bill.amountPaise = parsedPaise;
+  bill.amount = parsedPaise / 100;
+  bill.needsAmount = false;
+  await bill.save();
+
+  const populated = await Bill.findById(bill._id).populate(BILL_POPULATE);
+  const formatted = formatBillForFrontend(populated);
+
+  if (emitSocket) {
+    emitSocket(householdId.toString(), 'bill:updated', formatted, { room: true });
+  }
+  return formatted;
+}
+
+/**
+ * Toggle a bill's paid status, recording immutable BillPayment history,
+ * optionally creating/reverting linked Expense, and advancing recurring cycle.
  */
 export async function toggleBillPaid(billId, userId, householdId, emitSocket, options = {}) {
   const bill = await Bill.findOne({ _id: billId, household: householdId }).populate('payer', 'name');
   if (!bill) throw new AppError('Bill not found.', 404);
 
   const wasPaid = bill.status === 'paid';
+  const billAmountPaise = bill.amountPaise || Math.round((Number(bill.amount) || 0) * 100);
+
+  if (!wasPaid && bill.billingType === 'variable' && (bill.needsAmount || billAmountPaise <= 0)) {
+    throw new AppError('Enter the bill amount before marking this variable bill as paid.', 400);
+  }
+
   if (wasPaid) {
     if (bill.dueDate) {
       const { computedDays } = computeDueMeta(bill.dueDate, bill.daysLeft);
@@ -298,7 +376,14 @@ export async function toggleBillPaid(billId, userId, householdId, emitSocket, op
     }
     bill.status = statusFromDays(typeof bill.daysLeft === 'number' ? bill.daysLeft : 0);
 
-    if (options?.revertExpense && bill.linkedExpense) {
+    // Mark latest paid BillPayment record as reverted (never deletes history)
+    await BillPayment.findOneAndUpdate(
+      { bill: bill._id, household: householdId, status: 'paid' },
+      { status: 'reverted', revertedAt: new Date(), revertedBy: userId },
+      { sort: { paidAt: -1 } }
+    );
+
+    if (options?.revertExpense !== false && bill.linkedExpense) {
       try {
         await deleteExpense(bill.linkedExpense.toString(), userId, householdId, emitSocket);
       } catch {
@@ -314,7 +399,7 @@ export async function toggleBillPaid(billId, userId, householdId, emitSocket, op
   const actorName = actor?.name || 'Someone';
 
   // Optionally record paid bill into Expenses ledger once (tracked by bill.linkedExpense)
-  if (!wasPaid && options?.recordExpense && !bill.linkedExpense && bill.amount > 0) {
+  if (!wasPaid && options?.recordExpense && !bill.linkedExpense && billAmountPaise > 0) {
     const participantIds =
       bill.participants && bill.participants.length > 0
         ? bill.participants.map((p) => p.toString())
@@ -324,7 +409,7 @@ export async function toggleBillPaid(billId, userId, householdId, emitSocket, op
       title: `${bill.name} Bill`,
       description: `Recorded from Bills (${bill.due || 'Settled'})`,
       category: bill.name?.toLowerCase().includes('rent') ? 'Rent' : 'Utilities',
-      amount: bill.amount,
+      amountPaise: billAmountPaise,
       payerId: bill.payer?._id || bill.payer || userId,
       createdById: userId,
       splitType: 'equal',
@@ -333,6 +418,26 @@ export async function toggleBillPaid(billId, userId, householdId, emitSocket, op
       emitSocket,
     });
     bill.linkedExpense = createdExpense.id;
+  }
+
+  // Record immutable cycle payment history when transitioning to paid
+  if (!wasPaid && billAmountPaise > 0) {
+    const cycleKey =
+      bill.cycleKey ||
+      (bill.dueDate ? new Date(bill.dueDate).toISOString().slice(0, 7) : new Date().toISOString().slice(0, 7));
+
+    await BillPayment.create({
+      bill: bill._id,
+      billName: bill.name,
+      household: householdId,
+      cycleKey,
+      amountPaise: billAmountPaise,
+      paidBy: userId,
+      paidAt: new Date(),
+      note: typeof options?.note === 'string' ? options.note.trim().slice(0, 200) : '',
+      linkedExpense: bill.linkedExpense || null,
+      status: 'paid',
+    });
   }
 
   // Generate next cycle automatically for recurring bills when settled
@@ -344,9 +449,13 @@ export async function toggleBillPaid(billId, userId, householdId, emitSocket, op
       bill.recurringFrequency,
       bill.anchorDay
     );
+    const isVariable = bill.billingType === 'variable';
     nextBill = await addBill({
       name: bill.name,
-      amount: bill.amount,
+      amount: isVariable ? 0 : bill.amount,
+      amountPaise: isVariable ? null : billAmountPaise,
+      billingType: bill.billingType || 'fixed',
+      needsAmount: isVariable,
       dueDate: nextDueStr,
       payerId: bill.payer?._id || bill.payer,
       participantIds: (bill.participants || []).map((p) => p.toString()),
@@ -450,11 +559,67 @@ export async function processBillDueReminders(emitSocket = null) {
   return reminded;
 }
 
+/**
+ * Return immutable cycle-by-cycle payment history for a bill (grouped by billName within household).
+ */
+export async function getBillHistory(billId, householdId) {
+  const bill = await Bill.findOne({ _id: billId, household: householdId }).select('name');
+  if (!bill) throw new AppError('Bill not found.', 404);
+
+  const payments = await BillPayment.find({
+    household: householdId,
+    billName: bill.name,
+  })
+    .populate('paidBy', 'name color avatar')
+    .sort({ paidAt: -1 });
+
+  return payments.map((p) => {
+    const json = p.toJSON();
+    json.paidByName = p.paidBy?.name || 'Former Member';
+    json.paidById = (p.paidBy?._id || p.paidBy)?.toString();
+    json.linkedExpenseId = p.linkedExpense ? p.linkedExpense.toString() : null;
+    return json;
+  });
+}
+
+/**
+ * Compute monthly bill spend trend from paid (non-reverted) BillPayment history.
+ */
+export async function getBillTrends(householdId) {
+  const payments = await BillPayment.find({
+    household: householdId,
+    status: 'paid',
+  }).sort({ cycleKey: 1 });
+
+  const byMonth = new Map();
+  for (const p of payments) {
+    const entry = byMonth.get(p.cycleKey) || { cycleKey: p.cycleKey, totalPaise: 0, count: 0 };
+    entry.totalPaise += p.amountPaise || 0;
+    entry.count += 1;
+    byMonth.set(p.cycleKey, entry);
+  }
+
+  const months = Array.from(byMonth.values()).map((m) => ({
+    ...m,
+    total: m.totalPaise / 100,
+  }));
+
+  return { months };
+}
+
 function formatBillForFrontend(doc) {
   const json = doc.toJSON();
   json.payer = doc.payer?.name || 'Former Member';
   json.payerId = doc.payer?._id || doc.payer;
   json.createdById = doc.createdBy?._id || doc.createdBy || null;
+  json.billingType = doc.billingType || 'fixed';
+  json.needsAmount = Boolean(doc.needsAmount);
+  json.amountPaise =
+    doc.amountPaise !== undefined && doc.amountPaise !== null
+      ? doc.amountPaise
+      : doc.amount
+      ? Math.round(Number(doc.amount) * 100)
+      : null;
   json.participants = (doc.participants || []).map((p) => (typeof p === 'object' ? p.name : p));
   json.participantIds = (doc.participants || []).map((p) => (typeof p === 'object' ? p._id || p.id : p));
 

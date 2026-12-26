@@ -27,6 +27,7 @@ import Avatar from '../components/ui/Avatar';
 import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import AwayModePanel from '../components/ui/AwayModePanel';
+import PollsPanel from '../components/ui/PollsPanel';
 import { formatCurrency } from '../utils/formatCurrency';
 import { ui } from '../utils/styles';
 
@@ -461,6 +462,10 @@ export default function People() {
           <AwayModePanel />
         </motion.div>
 
+        <motion.div variants={fadeUp}>
+          <PollsPanel />
+        </motion.div>
+
         <motion.div variants={fadeUp} className={`${ui.card} mb-2.5`}>
           <div className={ui.cardHeader}>
             <span className={ui.cardHeaderTitle}>Announcements & Polls</span>
@@ -758,23 +763,62 @@ export default function People() {
           </div>
         )}
 
-        <div className={isAdmin ? 'mb-5' : 'mb-1'}>
+        <div className={isAdmin ? 'mb-5 flex flex-col gap-2' : 'mb-1 flex flex-col gap-2'}>
           <button
-            className={`${ui.btnSecondary} w-full py-2.5 text-[13px]`}
-            onClick={() => {
-              if (household.inviteCode) {
-                const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
-                const shareUrl = `${origin}/join?code=${household.inviteCode}`;
-                navigator.clipboard?.writeText(shareUrl);
-                setCopiedLink(true);
-                toast.success('Shareable link copied!');
-                setTimeout(() => setCopiedLink(false), 2000);
+            className={`${ui.btnPrimary} w-full py-2.5 text-[13px]`}
+            onClick={async () => {
+              if (!household.inviteCode) return;
+              const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
+              const shareUrl = `${origin}/join?code=${household.inviteCode}`;
+              const shareText = `Join "${household.name}" on Dwellio! Code: ${household.inviteCode}`;
+              if (typeof navigator !== 'undefined' && navigator.share) {
+                try {
+                  await navigator.share({ title: `Join ${household.name}`, text: shareText, url: shareUrl });
+                  return;
+                } catch {
+                  // user cancelled or fallback to copy
+                }
               }
+              navigator.clipboard?.writeText(shareUrl);
+              setCopiedLink(true);
+              toast.success('Invite link copied!');
+              setTimeout(() => setCopiedLink(false), 2000);
             }}
           >
             <Share2 size={14} />
-            <span>{copiedLink ? 'Link Copied to Clipboard!' : 'Copy Shareable Invite Link'}</span>
+            <span>Share Invite</span>
           </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              className={`${ui.btnSecondary} py-2 text-[12px]`}
+              onClick={() => {
+                if (household.inviteCode) {
+                  const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
+                  const shareUrl = `${origin}/join?code=${household.inviteCode}`;
+                  navigator.clipboard?.writeText(shareUrl);
+                  setCopiedLink(true);
+                  toast.success('Shareable link copied!');
+                  setTimeout(() => setCopiedLink(false), 2000);
+                }
+              }}
+            >
+              {copiedLink ? <Check size={13} /> : <Copy size={13} />}
+              <span>{copiedLink ? 'Copied!' : 'Copy Link'}</span>
+            </button>
+            <a
+              className={`${ui.btnSecondary} py-2 text-[12px] text-center inline-flex items-center justify-center`}
+              href={(() => {
+                const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
+                const shareUrl = `${origin}/join?code=${household.inviteCode || ''}`;
+                const msg = `Join "${household.name}" on Dwellio!\nCode: ${household.inviteCode || ''}\n${shareUrl}`;
+                return `https://wa.me/?text=${encodeURIComponent(msg)}`;
+              })()}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              WhatsApp
+            </a>
+          </div>
         </div>
 
         {isAdmin && (

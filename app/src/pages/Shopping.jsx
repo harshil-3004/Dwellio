@@ -1,7 +1,7 @@
-import { useState, useRef, useMemo } from 'react';
+import { useState, useRef, useMemo, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, X, Receipt, Check } from 'lucide-react';
+import { Plus, X, Receipt, Check, Edit3, ShoppingBag, Sparkles } from 'lucide-react';
 import { useHousehold } from '../context/HouseholdContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -17,15 +17,95 @@ const SHOPPING_CATEGORIES = Object.keys(CATEGORY_COLORS);
 export default function Shopping() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { members, shopping, hasHousehold, loading, toggleShopping, addShopping, removeShopping, addExpense } =
-    useHousehold();
+  const {
+    members,
+    shopping,
+    hasHousehold,
+    loading,
+    toggleShopping,
+    addShopping,
+    updateShopping,
+    claimShopping,
+    releaseShopping,
+    fetchFrequentShopping,
+    removeShopping,
+    addExpense,
+  } = useHousehold();
   const toast = useToast();
   const [newItem, setNewItem] = useState('');
   const [newQty, setNewQty] = useState('');
   const [newCategory, setNewCategory] = useState('Other');
+  const [categoryFilter, setCategoryFilter] = useState('All');
   const [showInput, setShowInput] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const inputRef = useRef(null);
+
+  const [frequentItems, setFrequentItems] = useState([]);
+  const [editingItem, setEditingItem] = useState(null);
+  const [editLabel, setEditLabel] = useState('');
+  const [editQty, setEditQty] = useState('');
+  const [editCat, setEditCat] = useState('Other');
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const loadFrequent = useCallback(() => {
+    if (!hasHousehold) return;
+    fetchFrequentShopping()
+      .then((res) => setFrequentItems(Array.isArray(res) ? res : []))
+      .catch(() => {});
+  }, [hasHousehold, fetchFrequentShopping]);
+
+  useEffect(() => {
+    loadFrequent();
+  }, [loadFrequent, shopping.length]);
+
+  async function handleQuickAddFrequent(freq) {
+    try {
+      await addShopping({ label: freq.label, quantity: freq.quantity || '', category: freq.category || 'Other' });
+      toast.success(`"${freq.label}" added!`);
+    } catch (err) {
+      toast.error(err.message || 'Already on list');
+    }
+  }
+
+  function openEditItem(item) {
+    setEditingItem(item);
+    setEditLabel(item.label || '');
+    setEditQty(item.quantity || '');
+    setEditCat(item.category || 'Other');
+  }
+
+  async function handleSaveEditItem(e) {
+    e.preventDefault();
+    if (!editingItem || !editLabel.trim()) return;
+    setSavingEdit(true);
+    try {
+      await updateShopping(editingItem.id, {
+        label: editLabel.trim(),
+        quantity: editQty.trim(),
+        category: editCat,
+      });
+      toast.success('Item updated');
+      setEditingItem(null);
+    } catch (err) {
+      toast.error(err.message || 'Failed to update item');
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function handleClaimToggle(item) {
+    try {
+      if (item.claimedById === currentUserId) {
+        await releaseShopping(item.id);
+        toast.info(`Released "${item.label}"`);
+      } else {
+        await claimShopping(item.id);
+        toast.success(`You're buying "${item.label}" (24h hold)`);
+      }
+    } catch (err) {
+      toast.error(err.message || 'Unable to update claim');
+    }
+  }
 
   // Split Cart Checkout modal
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
@@ -144,9 +224,13 @@ export default function Shopping() {
   }
 
   const pending = shopping.filter((i) => !i.done);
+  const filteredPending =
+    categoryFilter === 'All'
+      ? pending
+      : pending.filter((i) => (i.category || 'Other') === categoryFilter);
   const done = shopping.filter((i) => i.done);
 
-  const grouped = pending.reduce((acc, item) => {
+  const grouped = filteredPending.reduce((acc, item) => {
     const cat = item.category || 'Other';
     if (!acc[cat]) acc[cat] = [];
     acc[cat].push(item);
@@ -229,7 +313,46 @@ export default function Shopping() {
           )}
         </AnimatePresence>
 
-        {pending.length === 0 ? (
+        {/* Category filter chips */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {['All', ...SHOPPING_CATEGORIES].map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setCategoryFilter(cat)}
+              className={`${ui.chipBase} !text-[11px] shrink-0 ${
+                categoryFilter === cat ? ui.chipActive : ui.chipInactive
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+
+        {/* Frequent items one-tap bar */}
+        {frequentItems.length > 0 && (
+          <div className="mb-3 p-3 rounded-xl bg-secondary/50 border border-border">
+            <div className="flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-[0.4px] text-sage-gray mb-1.5">
+              <Sparkles size={11} className="text-forest" /> Frequently bought · tap to add
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {frequentItems.map((freq) => (
+                <button
+                  key={freq.label}
+                  type="button"
+                  onClick={() => handleQuickAddFrequent(freq)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-card border border-border hover:border-forest text-[11.5px] font-medium text-charcoal cursor-pointer transition-colors"
+                >
+                  <Plus size={10} className="text-forest" />
+                  <span>{freq.label}</span>
+                  {freq.count > 1 && <span className="text-[10px] text-sage-gray">({freq.count})</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {filteredPending.length === 0 ? (
           <EmptyState
             title="Your shopping list is empty."
             description="Add items to get started."
@@ -257,18 +380,56 @@ export default function Shopping() {
                     key={item.id}
                     layout
                     exit={{ opacity: 0, x: -20, height: 0 }}
-                    className="group flex items-center gap-3 px-4 py-2.5 border-b border-border last:border-b-0"
+                    className="group flex items-center gap-2.5 px-4 py-2.5 border-b border-border last:border-b-0 flex-wrap sm:flex-nowrap"
                   >
                     <button
                       className="w-5 h-5 rounded-full border-2 border-border hover:border-forest flex items-center justify-center shrink-0 cursor-pointer transition-all duration-150"
                       onClick={() => handleToggle(item)}
                       aria-label={`Mark ${item.label} as done`}
                     />
-                    <span className="flex-1 min-w-0 break-words text-[13px] text-charcoal">{item.label}</span>
+                    <div className="flex-1 min-w-0">
+                      <span className="block break-words text-[13px] text-charcoal">{item.label}</span>
+                      {item.claimedBy && (
+                        <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-forest mt-0.5">
+                          <ShoppingBag size={10} />
+                          {item.claimedById === currentUserId
+                            ? "You're buying"
+                            : `${item.claimedBy} is buying`}
+                        </span>
+                      )}
+                    </div>
                     {item.quantity && (
                       <span className="text-[11px] text-sage-gray font-medium shrink-0">{item.quantity}</span>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => handleClaimToggle(item)}
+                      className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold border cursor-pointer shrink-0 transition-colors ${
+                        item.claimedById === currentUserId
+                          ? 'bg-forest text-white border-forest'
+                          : item.claimedBy
+                          ? 'bg-secondary text-sage-gray border-border opacity-70'
+                          : 'bg-card text-forest border-forest/30 hover:bg-forest/10'
+                      }`}
+                      title={
+                        item.claimedById === currentUserId
+                          ? 'Release claim'
+                          : item.claimedBy
+                          ? `Claimed by ${item.claimedBy}`
+                          : "Claim: I'm buying this"
+                      }
+                    >
+                      {item.claimedById === currentUserId ? 'Release' : item.claimedBy ? 'Claimed' : "I'm buying"}
+                    </button>
                     <Avatar name={item.addedBy} size="xs" />
+                    <button
+                      type="button"
+                      className="w-6 h-6 rounded-md flex items-center justify-center shrink-0 text-sage-gray hover:bg-secondary hover:text-charcoal transition-all duration-150 cursor-pointer"
+                      onClick={() => openEditItem(item)}
+                      aria-label={`Edit ${item.label}`}
+                    >
+                      <Edit3 size={11} />
+                    </button>
                     <button
                       className="w-6 h-6 rounded-md flex items-center justify-center shrink-0 opacity-60 md:opacity-0 md:group-hover:opacity-100 text-sage-gray hover:bg-secondary hover:text-danger transition-all duration-150 cursor-pointer"
                       onClick={() => handleRemove(item.id)}
@@ -420,6 +581,32 @@ export default function Shopping() {
           </label>
           <button type="submit" className={`${ui.btnPrimary} py-3`} disabled={checkingOut}>
             {checkingOut ? 'Logging...' : 'Log Expense & Split'}
+          </button>
+        </form>
+      </Modal>
+
+      <Modal isOpen={!!editingItem} onClose={() => setEditingItem(null)} title="Edit shopping item" size="sm">
+        <form onSubmit={handleSaveEditItem} className="flex flex-col gap-3">
+          <div>
+            <label className={ui.label}>Item name</label>
+            <input className={ui.input} value={editLabel} onChange={(e) => setEditLabel(e.target.value)} required />
+          </div>
+          <div>
+            <label className={ui.label}>Quantity</label>
+            <input className={ui.input} placeholder="e.g. × 2" value={editQty} onChange={(e) => setEditQty(e.target.value)} />
+          </div>
+          <div>
+            <label className={ui.label}>Category</label>
+            <select className={ui.input} value={editCat} onChange={(e) => setEditCat(e.target.value)}>
+              {SHOPPING_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button type="submit" className={`${ui.btnPrimary} py-2.5`} disabled={savingEdit}>
+            {savingEdit ? 'Saving...' : 'Save Changes'}
           </button>
         </form>
       </Modal>

@@ -53,6 +53,11 @@ export const generateInvite = catchAsync(async (req, res) => {
   res.status(200).json({ success: true, data: result });
 });
 
+export const previewInvite = catchAsync(async (req, res) => {
+  const result = await householdService.previewInviteCode(req.query.code || '');
+  res.status(200).json({ success: true, data: result });
+});
+
 export const join = catchAsync(async (req, res) => {
   const household = await householdService.joinHousehold(req.user._id, req.body.inviteCode, req.emitSocket);
   res.status(200).json({ success: true, data: household });
@@ -70,6 +75,18 @@ export const updateMemberRole = catchAsync(async (req, res) => {
     householdId,
     req.params.userId,
     req.body.role,
+    req.user._id,
+    req.emitSocket
+  );
+  res.status(200).json({ success: true, data: { members } });
+});
+
+export const updateMemberMoveDates = catchAsync(async (req, res) => {
+  const householdId = resolveAuthorizedHouseholdId(req);
+  const members = await householdService.updateMemberMoveDates(
+    householdId,
+    req.params.userId,
+    { moveInDate: req.body.moveInDate, moveOutDate: req.body.moveOutDate },
     req.user._id,
     req.emitSocket
   );
