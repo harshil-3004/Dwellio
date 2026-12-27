@@ -1,6 +1,6 @@
 import { Component } from 'react';
 import { Routes, Route, Navigate, useLocation, Link, useSearchParams } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import { useAuth } from './context/AuthContext';
 import AppShell from './components/layout/AppShell';
 import InstallPrompt from './components/ui/InstallPrompt';
@@ -142,9 +142,11 @@ export default function App() {
   );
 
   return (
-    <ErrorBoundary>
-      {isAuthPage ? routeContent : <AppShell>{routeContent}</AppShell>}
-      <InstallPrompt />
-    </ErrorBoundary>
+    <MotionConfig reducedMotion="user">
+      <ErrorBoundary>
+        {isAuthPage ? routeContent : <AppShell>{routeContent}</AppShell>}
+        <InstallPrompt />
+      </ErrorBoundary>
+    </MotionConfig>
   );
 }

@@ -3,7 +3,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
-  --font-sans: 'Manrope', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: 'Bricolage Grotesque', 'Plus Jakarta Sans', system-ui, sans-serif;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -18,79 +20,118 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-border: var(--border);
   --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+
+  /* Backward-compatible semantic aliases for screens migrating in Phase 3 */
   --color-forest: var(--forest);
   --color-terracotta: var(--terracotta);
   --color-ivory: var(--ivory);
   --color-cream: var(--cream);
   --color-charcoal: var(--charcoal);
   --color-sage-gray: var(--sage-gray);
-  --color-success: var(--success);
-  --color-warning: var(--warning);
-  --color-danger: var(--danger);
 }
 
 :root {
-  --background: #F7F4EE;
-  --foreground: #202522;
-  --card: #FFFCF7;
-  --card-foreground: #202522;
-  --primary: #243B36;
-  --primary-foreground: #F7F4EE;
-  --secondary: #EAE7E0;
-  --secondary-foreground: #202522;
-  --muted: #EAE7E0;
-  --muted-foreground: #7C817B;
-  --accent: #D97757;
-  --accent-foreground: #FFFCF7;
-  --border: #DDD9D1;
-  --ring: #243B36;
+  /* Architectural Ledger — Light (Sunlit Limestone & Pine Ink) */
+  --background: #F2F5F4;
+  --foreground: #12201D;
+  --card: #FFFFFF;
+  --card-foreground: #12201D;
+  --primary: #0F4C45;
+  --primary-foreground: #FFFFFF;
+  --secondary: #E6ECE9;
+  --secondary-foreground: #12201D;
+  --muted: #E6ECE9;
+  --muted-foreground: #4E605B;
+  --accent: #B84E21;
+  --accent-foreground: #FFFFFF;
+  --border: #D4DDD9;
+  --ring: #0F4C45;
   --radius: 12px;
-  --forest: #243B36;
-  --terracotta: #D97757;
-  --ivory: #F7F4EE;
-  --cream: #FFFCF7;
-  --charcoal: #202522;
-  --sage-gray: #7C817B;
-  --success: #6F8F72;
-  --warning: #D5A34A;
-  --danger: #C0392B;
+
+  /* Extended Design System tokens */
+  --brand-soft: #E3F0ED;
+  --accent-soft: #FBECE5;
+  --success: #15734E;
+  --success-soft: #E4F4ED;
+  --warning: #8F5B00;
+  --warning-soft: #FDF3DA;
+  --danger: #B42318;
+  --danger-soft: #FDECEB;
+
+  /* Hero ledger surface (consistent anchor across light mode) */
+  --hero-bg: #0F4C45;
+  --hero-fg: #F5F8F7;
+  --hero-muted: rgba(245, 248, 247, 0.74);
+  --hero-border: rgba(15, 76, 69, 0.25);
+
+  /* Sidebar / chrome */
+  --chrome-bg: #F9FBFA;
+
+  /* Legacy aliases mapped cleanly */
+  --forest: #0F4C45;
+  --terracotta: #B84E21;
+  --ivory: #F5F8F7;
+  --cream: #FFFFFF;
+  --charcoal: #12201D;
+  --sage-gray: #4E605B;
 }
 
 .dark {
-  --background: #171C19;
-  --foreground: #F0EDE7;
-  --card: #1E2521;
-  --card-foreground: #F0EDE7;
-  --primary: #3D5E57;
-  --primary-foreground: #F0EDE7;
-  --secondary: #232A26;
-  --secondary-foreground: #C8C5BF;
-  --muted: #232A26;
-  --muted-foreground: #8A8F88;
-  --accent: #D97757;
-  --accent-foreground: #FFFCF7;
-  --border: #2C3430;
-  --ring: #3D5E57;
-  --forest: #3D5E57;
-  --terracotta: #D97757;
-  --ivory: #F0EDE7;
-  --cream: #1E2521;
-  --charcoal: #F0EDE7;
-  --sage-gray: #8A8F88;
-  --success: #6F8F72;
-  --warning: #D5A34A;
-  --danger: #E74C3C;
+  /* Architectural Ledger — Dark (Evening Slate & Warm Copper) */
+  --background: #0D1413;
+  --foreground: #EDF2F0;
+  --card: #141F1D;
+  --card-foreground: #EDF2F0;
+  --primary: #2FA393;
+  --primary-foreground: #071412;
+  --secondary: #1C2926;
+  --secondary-foreground: #DDE5E2;
+  --muted: #1C2926;
+  --muted-foreground: #9BB0AA;
+  --accent: #EB8658;
+  --accent-foreground: #141F1D;
+  --border: #253431;
+  --ring: #2FA393;
+
+  --brand-soft: #17322E;
+  --accent-soft: #352019;
+  --success: #52C799;
+  --success-soft: #143026;
+  --warning: #F0B44A;
+  --warning-soft: #312611;
+  --danger: #F27469;
+  --danger-soft: #361918;
+
+  /* Hero ledger surface in dark mode */
+  --hero-bg: #133B36;
+  --hero-fg: #EDF5F3;
+  --hero-muted: rgba(237, 245, 243, 0.76);
+  --hero-border: #23534C;
+
+  --chrome-bg: #111A18;
+
+  /* Legacy aliases mapped cleanly for dark mode readability */
+  --forest: #2FA393;
+  --terracotta: #EB8658;
+  --ivory: #EDF2F0;
+  --cream: #141F1D;
+  --charcoal: #EDF2F0;
+  --sage-gray: #9BB0AA;
 }
 
 @layer base {
   html {
-    font-family: 'Manrope', system-ui, -apple-system, sans-serif;
+    font-family: var(--font-sans);
     background-color: var(--background);
     color: var(--foreground);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     font-size: 16px;
     line-height: 1.5;
+    overflow-x: clip;
   }
 
   body {
@@ -98,6 +139,9 @@
     min-height: 100vh;
     min-height: 100dvh;
     overscroll-behavior: none;
+    overflow-x: clip;
+    background-color: var(--background);
+    color: var(--foreground);
   }
 
   #root {
@@ -105,13 +149,8 @@
     min-height: 100dvh;
   }
 
-  button,
-  a,
-  input,
-  select,
-  textarea,
-  [role="button"] {
-    transition: all 0.15s ease;
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
   }
 
   button {
@@ -133,7 +172,7 @@
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
-    border-radius: 4px;
+    border-radius: 6px;
   }
 
   nav button,
@@ -144,15 +183,15 @@
 
   /* Scrollbar */
   ::-webkit-scrollbar {
-    width: 4px;
-    height: 4px;
+    width: 6px;
+    height: 6px;
   }
   ::-webkit-scrollbar-track {
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
     background: transparent;
-    border-radius: 4px;
+    border-radius: 999px;
   }
   *:hover::-webkit-scrollbar-thumb {
     background: var(--border);
@@ -167,7 +206,16 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
+}
+
+/* Architectural ledger subtle blueprint line grid for hero surfaces */
+.blueprint-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+  background-size: 28px 28px;
 }
 
 /* Safe area padding & standalone PWA behavior */
@@ -200,15 +248,20 @@ html.is-standalone [contenteditable="true"] {
 
 @keyframes skeleton-shimmer {
   0% {
-    background-position: -200px 0;
+    background-position: -240px 0;
   }
   100% {
-    background-position: calc(200px + 100%) 0;
+    background-position: calc(240px + 100%) 0;
   }
 }
 
 .animate-skeleton {
-  background: linear-gradient(90deg, var(--secondary) 0px, var(--border) 50px, var(--secondary) 100px);
-  background-size: 200px 100%;
-  animation: skeleton-shimmer 1.5s ease-in-out infinite;
+  background: linear-gradient(
+    90deg,
+    var(--secondary) 0%,
+    var(--border) 50%,
+    var(--secondary) 100%
+  );
+  background-size: 240px 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
 }
