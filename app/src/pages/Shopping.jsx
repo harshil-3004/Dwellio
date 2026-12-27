@@ -238,12 +238,14 @@ export default function Shopping() {
   }, {});
 
   return (
-    <div className={ui.page}>
-      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
+    <div className={ui.pageWide}>
+      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }}>
         <div className={ui.pageHeader}>
           <div>
             <h1 className={ui.pageTitle}>Shopping</h1>
-            <p className={ui.pageSub}>{pending.length} items remaining</p>
+            <p className={ui.pageSub}>
+              <span className="tabular-nums">{pending.length}</span> {pending.length === 1 ? 'item' : 'items'} remaining
+            </p>
           </div>
           <button
             className={ui.btnPrimary}
@@ -252,7 +254,7 @@ export default function Shopping() {
               setTimeout(() => inputRef.current?.focus(), 50);
             }}
           >
-            <Plus size={14} /> Add item
+            <Plus size={16} /> Add item
           </button>
         </div>
 
@@ -331,9 +333,9 @@ export default function Shopping() {
 
         {/* Frequent items one-tap bar */}
         {frequentItems.length > 0 && (
-          <div className="mb-3 p-3 rounded-xl bg-secondary/50 border border-border">
-            <div className="flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-[0.4px] text-sage-gray mb-1.5">
-              <Sparkles size={11} className="text-forest" /> Frequently bought · tap to add
+          <div className="mb-4 p-3.5 rounded-[16px] bg-card border border-border">
+            <div className="flex items-center gap-1.5 text-[12px] font-semibold text-muted-foreground mb-2">
+              <Sparkles size={13} className="text-primary" /> Frequently bought · tap to add
             </div>
             <div className="flex flex-wrap gap-1.5">
               {frequentItems.map((freq) => (
@@ -341,11 +343,11 @@ export default function Shopping() {
                   key={freq.label}
                   type="button"
                   onClick={() => handleQuickAddFrequent(freq)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-card border border-border hover:border-forest text-[11.5px] font-medium text-charcoal cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1 min-h-[36px] px-3 py-1 rounded-full bg-secondary border border-border hover:border-primary/50 text-[12px] font-semibold text-foreground cursor-pointer transition-colors"
                 >
-                  <Plus size={10} className="text-forest" />
+                  <Plus size={12} className="text-primary" />
                   <span>{freq.label}</span>
-                  {freq.count > 1 && <span className="text-[10px] text-sage-gray">({freq.count})</span>}
+                  {freq.count > 1 && <span className="text-[11px] text-muted-foreground tabular-nums">({freq.count})</span>}
                 </button>
               ))}
             </div>
@@ -406,7 +408,7 @@ export default function Shopping() {
                       onClick={() => handleClaimToggle(item)}
                       className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold border cursor-pointer shrink-0 transition-colors ${
                         item.claimedById === currentUserId
-                          ? 'bg-forest text-white border-forest'
+                          ? 'bg-primary text-primary-foreground border-primary'
                           : item.claimedBy
                           ? 'bg-secondary text-sage-gray border-border opacity-70'
                           : 'bg-card text-forest border-forest/30 hover:bg-forest/10'

@@ -122,11 +122,11 @@ export default function Calendar() {
   }
 
   return (
-    <div className={ui.page}>
-      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
+    <div className={ui.pageWide}>
+      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }}>
         <div className={ui.pageHeader}>
           <div>
-            <h1 className={ui.pageTitle}>House Calendar</h1>
+            <h1 className={ui.pageTitle}>House calendar</h1>
             <p className={ui.pageSub}>Bills, chores, recurring expenses & meals</p>
           </div>
           <button type="button" className={`${ui.btnSecondary} ${ui.btnSm}`} onClick={() => {
@@ -138,39 +138,42 @@ export default function Calendar() {
           </button>
         </div>
 
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.35fr)_minmax(300px,1fr)] gap-4 items-start">
         {/* Month Grid */}
-        <div className={`${ui.card} p-3.5 sm:p-4 mb-3.5`}>
-          <div className="flex items-center justify-between mb-3">
+        <div className={`${ui.card} p-4 sm:p-5`}>
+          <div className="flex items-center justify-between mb-4">
             <button
               type="button"
               onClick={() => setViewMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))}
-              className="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center text-charcoal hover:bg-border cursor-pointer"
+              className="min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[38px] rounded-[12px] bg-secondary flex items-center justify-center text-foreground hover:bg-muted cursor-pointer transition-colors"
               aria-label="Previous month"
             >
-              <ChevronLeft size={15} />
+              <ChevronLeft size={17} />
             </button>
-            <h2 className="text-[14px] font-extrabold text-charcoal">{monthLabel}</h2>
+            <h2 className="font-display text-[17px] font-bold text-foreground tracking-[-0.02em]">
+              {monthLabel}
+            </h2>
             <button
               type="button"
               onClick={() => setViewMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))}
-              className="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center text-charcoal hover:bg-border cursor-pointer"
+              className="min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[38px] rounded-[12px] bg-secondary flex items-center justify-center text-foreground hover:bg-muted cursor-pointer transition-colors"
               aria-label="Next month"
             >
-              <ChevronRight size={15} />
+              <ChevronRight size={17} />
             </button>
           </div>
 
-          <div className="grid grid-cols-7 gap-1 mb-1.5 text-center">
+          <div className="grid grid-cols-7 gap-1.5 mb-2 text-center">
             {WEEKDAYS.map((wd) => (
-              <span key={wd} className="text-[10.5px] font-bold text-sage-gray uppercase">
+              <span key={wd} className="text-[11px] font-semibold text-muted-foreground">
                 {wd}
               </span>
             ))}
           </div>
 
-          <div className="grid grid-cols-7 gap-1">
+          <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
             {calendarDays.map((iso, idx) => {
-              if (!iso) return <div key={`empty_${idx}`} className="h-11" />;
+              if (!iso) return <div key={`empty_${idx}`} className="h-11 sm:h-12" />;
               const items = eventsByDate[iso] || [];
               const uniqueTypes = Array.from(new Set(items.map((i) => i.type))).slice(0, 4);
               const isSelected = iso === selectedDay;
@@ -182,21 +185,21 @@ export default function Calendar() {
                   key={iso}
                   type="button"
                   onClick={() => setSelectedDay(iso)}
-                  className={`h-11 rounded-xl flex flex-col items-center justify-center gap-1 border transition-all cursor-pointer ${
+                  className={`h-11 sm:h-12 rounded-[12px] flex flex-col items-center justify-center gap-1 border transition-colors cursor-pointer ${
                     isSelected
-                      ? 'bg-forest text-ivory border-forest font-bold'
+                      ? 'bg-primary text-primary-foreground border-primary font-bold'
                       : isToday
-                      ? 'bg-terracotta/10 text-terracotta border-terracotta/40 font-bold'
-                      : 'bg-secondary/40 text-charcoal border-transparent hover:border-border'
+                      ? 'bg-[var(--accent-soft)] text-accent border-accent/40 font-bold'
+                      : 'bg-secondary/45 text-foreground border-transparent hover:border-border'
                   }`}
                 >
-                  <span className="text-[12px] leading-none">{dayNum}</span>
+                  <span className="text-[13px] leading-none tabular-nums">{dayNum}</span>
                   <div className="flex items-center gap-0.5 h-1.5">
                     {uniqueTypes.map((t) => (
                       <span
                         key={t}
                         className={`w-1.5 h-1.5 rounded-full ${
-                          isSelected ? 'bg-ivory' : TYPE_META[t]?.dot || 'bg-sage-gray'
+                          isSelected ? 'bg-primary-foreground' : TYPE_META[t]?.dot || 'bg-muted-foreground'
                         }`}
                       />
                     ))}
@@ -245,6 +248,7 @@ export default function Calendar() {
               );
             })
           )}
+        </div>
         </div>
       </motion.div>
     </div>

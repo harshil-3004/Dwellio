@@ -38,19 +38,23 @@ export default function OfflineBanner() {
     <AnimatePresence>
       {visible && (
         <motion.div
+          role="status"
+          aria-live="polite"
           initial={{ height: 0, opacity: 0 }}
           animate={{ height: 'auto', opacity: 1 }}
           exit={{ height: 0, opacity: 0 }}
-          className={`fixed top-0 left-0 right-0 z-[9998] text-white text-[12px] font-semibold flex items-center justify-center gap-1.5 py-1.5 px-3 overflow-hidden ${
-            !online ? 'bg-warning' : 'bg-forest'
+          className={`fixed top-0 left-0 right-0 z-[9998] pt-safe text-white text-[12.5px] font-semibold flex items-center justify-center gap-2 py-1.5 px-3 overflow-hidden shadow-sm ${
+            !online ? 'bg-[#8F5B00]' : 'bg-[#0F4C45]'
           }`}
         >
-          {!online ? <WifiOff size={12} /> : <RefreshCw size={12} className="animate-spin" />}
-          {!online
-            ? queuedCount > 0
-              ? `Offline · ${queuedCount} change${queuedCount === 1 ? '' : 's'} queued to sync`
-              : "You're offline · Showing cached data"
-            : `Syncing ${queuedCount} queued change${queuedCount === 1 ? '' : 's'}...`}
+          {!online ? <WifiOff size={13} /> : <RefreshCw size={13} className="animate-spin" />}
+          <span>
+            {!online
+              ? queuedCount > 0
+                ? `Offline · ${queuedCount} change${queuedCount === 1 ? '' : 's'} queued to sync`
+                : "You're offline · Showing cached data"
+              : `Syncing ${queuedCount} queued change${queuedCount === 1 ? '' : 's'}...`}
+          </span>
         </motion.div>
       )}
     </AnimatePresence>

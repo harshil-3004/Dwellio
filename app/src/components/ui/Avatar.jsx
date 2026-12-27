@@ -1,11 +1,11 @@
 import { getMemberColor } from '../../utils/constants';
 
 const SIZE_CLASSES = {
-  xs: 'w-6 h-6 text-[9px]',
+  xs: 'w-6 h-6 text-[9.5px]',
   sm: 'w-8 h-8 text-[11px]',
   md: 'w-10 h-10 text-[13px]',
   lg: 'w-14 h-14 text-[18px]',
-  xl: 'w-[72px] h-[72px] text-[22px]',
+  xl: 'w-[72px] h-[72px] text-[24px]',
 };
 
 export default function Avatar({ name, size = 'sm', color, className = '' }) {
@@ -29,7 +29,7 @@ export default function Avatar({ name, size = 'sm', color, className = '' }) {
 
   return (
     <div
-      className={`rounded-full flex items-center justify-center font-semibold shrink-0 text-ivory leading-none ${
+      className={`rounded-full flex items-center justify-center font-bold shrink-0 text-white leading-none ring-1 ring-black/5 dark:ring-white/10 ${
         SIZE_CLASSES[size] || SIZE_CLASSES.sm
       } ${className}`}
       style={{ background: bg }}

@@ -237,12 +237,12 @@ export default function ExpenseCommentsSection({
       ) : null}
 
       {/* Comments Thread */}
-      <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.5px] text-sage-gray mb-2">
-        <MessageSquare size={12} />
+      <div className="flex items-center gap-1.5 text-[12px] font-semibold text-muted-foreground mb-2">
+        <MessageSquare size={13} />
         <span>Comments ({comments.length})</span>
       </div>
 
-      <div className="rounded-xl border border-border bg-card overflow-hidden">
+      <div className="rounded-[14px] border border-border bg-card overflow-hidden">
         {loading ? (
           <p className="text-[12px] text-sage-gray text-center py-4">Loading comments...</p>
         ) : comments.length === 0 ? (
@@ -308,7 +308,7 @@ export default function ExpenseCommentsSection({
                         />
                         <button
                           type="button"
-                          className="p-1.5 rounded-lg bg-forest text-white cursor-pointer"
+                          className="p-2 rounded-lg bg-primary text-primary-foreground cursor-pointer"
                           onClick={() => handleSaveEdit(c.id)}
                           aria-label="Save comment"
                         >

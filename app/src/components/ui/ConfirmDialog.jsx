@@ -1,4 +1,5 @@
 import { motion, AnimatePresence } from 'framer-motion';
+import Button from '../ds/Button';
 
 export default function ConfirmDialog({
   isOpen,
@@ -10,49 +11,40 @@ export default function ConfirmDialog({
   variant = 'danger',
   confirmDisabled = false,
 }) {
-  if (!isOpen) return null;
-
-  const confirmClass =
-    variant === 'primary'
-      ? 'bg-forest text-white hover:opacity-90'
-      : 'bg-danger text-white hover:opacity-90';
-
   return (
     <AnimatePresence>
       {isOpen && (
         <div
-          className="fixed inset-0 z-[200] flex items-center justify-center p-6"
+          className="fixed inset-0 z-[200] flex items-center justify-center p-4"
           role="alertdialog"
           aria-modal="true"
           aria-label={title}
         >
           <motion.div
-            className="absolute inset-0 bg-black/35"
+            className="absolute inset-0 bg-black/45 backdrop-blur-[2px]"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
           />
           <motion.div
-            className="relative bg-cream rounded-2xl p-6 max-w-[340px] w-full shadow-[0_8px_32px_rgba(0,0,0,0.12)]"
+            className="relative bg-card text-card-foreground border border-border rounded-[22px] p-6 max-w-[360px] w-full shadow-[0_18px_48px_rgba(0,0,0,0.22)]"
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 400 }}
+            transition={{ type: 'spring', damping: 28, stiffness: 380 }}
           >
-            <h3 className="text-[15px] font-bold text-charcoal mb-2">{title}</h3>
-            <p className="text-[13px] text-sage-gray leading-normal mb-5">{message}</p>
-            <div className="flex gap-2 justify-end">
-              <button
-                type="button"
-                className="px-4 py-2 rounded-[10px] text-[13px] font-semibold bg-secondary text-charcoal hover:bg-border transition-all duration-150"
-                onClick={onClose}
-              >
+            <h3 className="font-display text-[17px] font-bold text-foreground mb-2 tracking-[-0.02em]">
+              {title}
+            </h3>
+            <p className="text-[13.5px] text-muted-foreground leading-relaxed mb-5">{message}</p>
+            <div className="flex gap-2 justify-end flex-wrap">
+              <Button variant="secondary" size="md" onClick={onClose}>
                 Cancel
-              </button>
-              <button
-                type="button"
-                className={`px-4 py-2 rounded-[10px] text-[13px] font-semibold transition-all duration-150 ${confirmClass} disabled:opacity-45 disabled:cursor-not-allowed`}
+              </Button>
+              <Button
+                variant={variant === 'primary' ? 'primary' : 'danger'}
+                size="md"
                 disabled={confirmDisabled}
                 onClick={() => {
                   if (confirmDisabled) return;
@@ -61,7 +53,7 @@ export default function ConfirmDialog({
                 }}
               >
                 {confirmText}
-              </button>
+              </Button>
             </div>
           </motion.div>
         </div>

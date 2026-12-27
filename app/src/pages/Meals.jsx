@@ -170,11 +170,11 @@ export default function Meals() {
   }
 
   return (
-    <div className={ui.page}>
-      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
+    <div className={ui.pageWide}>
+      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }}>
         <div className={ui.pageHeader}>
           <div>
-            <h1 className={ui.pageTitle}>Meals & Cook</h1>
+            <h1 className={ui.pageTitle}>Meals & cook</h1>
             <p className={ui.pageSub}>Daily plate headcount, menu & meal splits</p>
           </div>
           <button
@@ -185,12 +185,12 @@ export default function Meals() {
               setShowSplitModal(true);
             }}
           >
-            <Calculator size={14} /> Split Meal Bill
+            <Calculator size={15} /> Split meal bill
           </button>
         </div>
 
-        {/* Date Selector */}
-        <div className="grid grid-cols-7 gap-1.5 mb-3.5">
+        {/* Date Selector (scrollable on narrow phones so touch targets stay >= 44px) */}
+        <div className="flex sm:grid sm:grid-cols-7 gap-2 overflow-x-auto pb-1 mb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {dateTabs.map((d) => {
             const active = selectedDate === d.iso;
             return (
@@ -198,37 +198,41 @@ export default function Meals() {
                 key={d.iso}
                 type="button"
                 onClick={() => setSelectedDate(d.iso)}
-                className={`flex flex-col items-center py-2 px-1 rounded-xl border transition-all cursor-pointer ${
+                className={`flex flex-col items-center justify-center min-w-[56px] sm:min-w-0 min-h-[60px] py-2 px-2 rounded-[14px] border transition-colors cursor-pointer shrink-0 ${
                   active
-                    ? 'bg-forest text-ivory border-forest font-bold'
-                    : 'bg-card text-charcoal border-border hover:border-forest'
+                    ? 'bg-primary text-primary-foreground border-primary font-bold'
+                    : 'bg-card text-foreground border-border hover:border-primary/45'
                 }`}
               >
-                <span className={`text-[10px] ${active ? 'opacity-80' : 'text-sage-gray'}`}>{d.shortDay}</span>
-                <span className="text-[14px] font-extrabold mt-0.5">{d.dayNum}</span>
+                <span className={`text-[11px] font-medium ${active ? 'opacity-85' : 'text-muted-foreground'}`}>
+                  {d.shortDay}
+                </span>
+                <span className="font-display text-[17px] font-extrabold mt-0.5 tabular-nums leading-none">
+                  {d.dayNum}
+                </span>
               </button>
             );
           })}
         </div>
 
         {/* Cook Headcount Hero */}
-        <div className="rounded-2xl bg-forest text-ivory px-5 py-4 mb-3.5 flex items-center justify-between gap-3 flex-wrap">
+        <div className="rounded-[22px] bg-[var(--hero-bg)] text-[var(--hero-fg)] blueprint-grid border border-[var(--hero-border)] p-5 sm:p-6 mb-5 flex items-center justify-between gap-3 flex-wrap">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.4px] opacity-75">
-              Total Cook Headcount · {selectedDate === getLocalDateStr(0) ? 'Today' : selectedDate}
+            <p className="text-[12.5px] font-medium text-[var(--hero-muted)]">
+              Total cook headcount · {selectedDate === getLocalDateStr(0) ? 'Today' : selectedDate}
             </p>
-            <p className="text-[22px] font-extrabold mt-0.5">
-              {totalDayPlates} {totalDayPlates === 1 ? 'plate' : 'plates'} marked IN
+            <p className="font-display text-[30px] sm:text-[36px] font-extrabold leading-[1.08] tracking-[-0.03em] text-white mt-0.5 tabular-nums">
+              {totalDayPlates} {totalDayPlates === 1 ? 'plate' : 'plates'} marked in
             </p>
           </div>
-          <div className="flex items-center gap-2 text-[12px] bg-white/10 px-3 py-1.5 rounded-xl">
-            <Users size={14} />
+          <div className="inline-flex items-center gap-2 text-[13px] font-semibold bg-white/14 border border-white/15 px-3.5 py-2 rounded-full tabular-nums">
+            <Users size={15} />
             <span>{mealSummary?.totalPlates || 0} plates this month</span>
           </div>
         </div>
 
         {/* Meal Slots */}
-        <div className="flex flex-col gap-3">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
           {MEAL_META.map((meta) => {
             const mealDoc = dayMealsByType[meta.key];
             const attendees = mealDoc?.attendees || [];

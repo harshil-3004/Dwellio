@@ -25,27 +25,27 @@ export const EXPENSE_CATEGORIES = [
 ];
 
 export const EXPENSE_CATEGORY_COLORS = {
-  Rent: '#243B36',
-  Groceries: '#6F8F72',
-  Utilities: '#D5A34A',
-  Internet: '#2A6F97',
-  Food: '#D97757',
-  Household: '#4A7C6A',
-  Transport: '#6B8FAB',
-  Other: '#7C817B',
+  Rent: '#0F4C45',
+  Groceries: '#15734E',
+  Utilities: '#8F5B00',
+  Internet: '#1D5F8A',
+  Food: '#B84E21',
+  Household: '#28666E',
+  Transport: '#4B6B8A',
+  Other: '#4E605B',
 };
 
 const PALETTE = [
-  '#243B36',
-  '#4A7C6A',
-  '#8B6B4A',
-  '#6B4A8B',
-  '#2A6F97',
-  '#9C6644',
-  '#588157',
-  '#B08B6B',
-  '#AB6B8F',
-  '#5C6B73',
+  '#0F4C45',
+  '#28666E',
+  '#B84E21',
+  '#5B4B8A',
+  '#1D5F8A',
+  '#7A5230',
+  '#15734E',
+  '#8F5B00',
+  '#8C4A6B',
+  '#3E5560',
 ];
 
 /**
