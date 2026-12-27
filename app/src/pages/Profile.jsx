@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { User, Home, Bell, Sun, Moon, Shield, Info, ChevronRight, LogOut, Download, FileSpreadsheet } from 'lucide-react';
+import pkg from '../../package.json';
 import { useAuth } from '../context/AuthContext';
 import { useHousehold } from '../context/HouseholdContext';
 import { useToast } from '../context/ToastContext';
@@ -369,7 +370,7 @@ export default function Profile() {
           sub: isStandalone ? 'Installed PWA (Standalone App)' : 'Web Browser',
           noAction: true,
         },
-        { label: 'Version', sub: '1.1.0', noAction: true },
+        { label: 'Version', sub: pkg.version, noAction: true },
         ...(!isStandalone && isInstallable
           ? [{ label: 'Install App', sub: 'Add Dwellio to home screen', action: promptInstall }]
           : []),
@@ -383,29 +384,43 @@ export default function Profile() {
   ];
 
   return (
-    <div className={ui.page}>
-      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
-        <h1 className={`${ui.pageTitle} mb-5`}>Profile</h1>
-
-        <div className="flex items-center gap-4 mb-7">
-          <Avatar name={user?.name || 'Roommate'} size="xl" />
-          <div className="min-w-0">
-            <p className="text-[16px] font-bold text-charcoal truncate">{user?.name || 'Roommate'}</p>
-            <p className="text-[13px] text-sage-gray truncate">{user?.email || ''}</p>
-            <p className="text-[11px] text-sage-gray mt-0.5 truncate">
-              {household ? `${household.name} · ${user?.role || 'Member'}` : 'No Household Connected'}
-            </p>
+    <div className={ui.pageWide}>
+      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }}>
+        <div className={ui.pageHeader}>
+          <div>
+            <h1 className={ui.pageTitle}>Profile</h1>
+            <p className={ui.pageSub}>Account, notifications, appearance & privacy</p>
           </div>
         </div>
 
-        <div className="flex flex-col gap-3">
+        <div className="rounded-[22px] bg-[var(--hero-bg)] text-[var(--hero-fg)] blueprint-grid border border-[var(--hero-border)] p-5 sm:p-6 flex items-center gap-4 mb-5 flex-wrap sm:flex-nowrap">
+          <Avatar name={user?.name || 'Roommate'} size="xl" className="ring-2 ring-white/25" />
+          <div className="min-w-0 flex-1">
+            <p className="font-display text-[22px] sm:text-[24px] font-extrabold text-white truncate leading-tight">
+              {user?.name || 'Roommate'}
+            </p>
+            <p className="text-[13.5px] text-[var(--hero-muted)] truncate mt-0.5">{user?.email || ''}</p>
+            <p className="text-[12px] text-[var(--hero-muted)] mt-1 truncate">
+              {household ? `${household.name} · ${user?.role || 'Member'}` : 'No household connected'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={openEditModal}
+            className="inline-flex items-center justify-center min-h-[42px] px-4 rounded-[12px] bg-white text-[#0F4C45] hover:bg-[#F2F5F4] text-[13px] font-bold cursor-pointer transition-colors shrink-0"
+          >
+            Edit profile
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-start">
           {sections.map((section) => {
             const SectionIcon = section.icon;
             return (
               <div key={section.title} className={ui.card}>
-                <div className={`${ui.cardHeader} !py-2.5 !px-4`}>
-                  <span className="flex items-center gap-1.5 text-[11px] font-semibold text-sage-gray uppercase tracking-[0.5px]">
-                    <SectionIcon size={12} /> {section.title}
+                <div className={`${ui.cardHeader} !py-3 !px-4`}>
+                  <span className="flex items-center gap-2 text-[12.5px] font-semibold text-muted-foreground">
+                    <SectionIcon size={14} className="text-primary" /> {section.title}
                   </span>
                 </div>
                 {section.items.map((item) => (
@@ -466,12 +481,14 @@ export default function Profile() {
 
         <button
           onClick={() => setShowLogout(true)}
-          className="w-full mt-3.5 flex items-center justify-center gap-2 p-3 rounded-[14px] border border-border bg-card hover:bg-secondary/60 text-[13px] font-medium text-danger transition-colors cursor-pointer"
+          className="w-full mt-5 min-h-[48px] flex items-center justify-center gap-2 p-3 rounded-[16px] border border-border bg-card hover:bg-[var(--danger-soft)] hover:border-danger/40 text-[14px] font-semibold text-danger transition-colors cursor-pointer"
         >
-          <LogOut size={14} /> Sign out
+          <LogOut size={16} /> Sign out
         </button>
 
-        <p className="text-center text-[11px] text-sage-gray mt-5">dwellio · made with care</p>
+        <p className="text-center text-[12px] text-muted-foreground mt-5">
+          dwellio · v{pkg.version}
+        </p>
       </motion.div>
 
       <Modal isOpen={showEditProfile} onClose={() => setShowEditProfile(false)} title="Edit personal info" size="sm">
@@ -595,7 +612,7 @@ export default function Profile() {
             className={ui.btnPrimary}
             disabled={!feedbackText.trim()}
             onClick={() => {
-              const summary = `Dwellio v1.1.0 (${isStandalone ? 'PWA' : 'Web'})\nFeedback: ${feedbackText.trim()}`;
+              const summary = `Dwellio v${pkg.version} (${isStandalone ? 'PWA' : 'Web'})\nFeedback: ${feedbackText.trim()}`;
               navigator.clipboard?.writeText(summary);
               toast.success('Feedback summary copied to clipboard!');
               setFeedbackText('');

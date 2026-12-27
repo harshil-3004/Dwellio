@@ -75,3 +75,7 @@ Thumbs.db
 
 # Accidental nested git repository clones
 Dwelio/
+
+# AGENT SKILLS
+.agents
+skills-lock.json

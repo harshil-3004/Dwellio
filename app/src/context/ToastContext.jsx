@@ -4,10 +4,10 @@ import { AnimatePresence, motion } from 'framer-motion';
 const ToastContext = createContext(null);
 
 const TOAST_BG = {
-  error: 'bg-danger',
-  warning: 'bg-warning',
-  info: 'bg-forest',
-  success: 'bg-success',
+  error: 'bg-[#B42318] border-[#912018]',
+  warning: 'bg-[#8F5B00] border-[#734A00]',
+  info: 'bg-[#0F4C45] border-[#0A3530]',
+  success: 'bg-[#15734E] border-[#0F573B]',
 };
 
 export function ToastProvider({ children }) {
@@ -38,22 +38,27 @@ export function ToastProvider({ children }) {
   return (
     <ToastContext.Provider value={toast}>
       {children}
-      <div className="fixed top-4 right-4 z-[9999] flex flex-col gap-2 pointer-events-none max-w-[360px]">
+      <div
+        className="fixed top-[calc(14px+env(safe-area-inset-top,0px))] right-3 left-3 sm:left-auto sm:right-5 z-[9999] flex flex-col gap-2 pointer-events-none sm:max-w-[360px]"
+        role="status"
+        aria-live="polite"
+      >
         <AnimatePresence mode="popLayout">
           {toasts.map((t) => (
-            <motion.div
+            <motion.button
+              type="button"
               key={t.id}
-              initial={{ opacity: 0, y: -20, scale: 0.95 }}
+              initial={{ opacity: 0, y: -16, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -10, scale: 0.95 }}
-              transition={{ duration: 0.2 }}
+              exit={{ opacity: 0, y: -10, scale: 0.96 }}
+              transition={{ duration: 0.18 }}
               onClick={() => removeToast(t.id)}
-              className={`pointer-events-auto px-4 py-3 rounded-xl text-[14px] font-medium cursor-pointer shadow-[0_4px_12px_rgba(0,0,0,0.08)] text-white ${
+              className={`pointer-events-auto text-left px-4 py-3 rounded-[14px] border text-[13.5px] font-semibold cursor-pointer shadow-[0_10px_28px_rgba(0,0,0,0.18)] text-white ${
                 TOAST_BG[t.type] || TOAST_BG.success
               }`}
             >
               {t.message}
-            </motion.div>
+            </motion.button>
           ))}
         </AnimatePresence>
       </div>

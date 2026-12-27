@@ -1043,26 +1043,28 @@ function ExpenseInsightsModal({ isOpen, onClose, expenses, members, currentUserI
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Household Spend Insights" size="md">
-      <div className="p-4 rounded-xl bg-forest text-ivory mb-4 flex items-center justify-between gap-3 flex-wrap">
+      <div className="p-5 rounded-[18px] bg-[var(--hero-bg)] text-[var(--hero-fg)] blueprint-grid mb-5 flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.4px] opacity-75">Total Active Ledger</p>
-          <p className="text-[24px] font-extrabold mt-0.5">{formatCurrency(stats.totalSpend)}</p>
-          <p className="text-[11px] opacity-75">
+          <p className="text-[12px] font-medium text-[var(--hero-muted)]">Total active ledger</p>
+          <p className="font-display text-[28px] font-extrabold mt-0.5 tabular-nums leading-tight">
+            {formatCurrency(stats.totalSpend)}
+          </p>
+          <p className="text-[12px] text-[var(--hero-muted)] mt-1 tabular-nums">
             {expenses.length} expenses across {members.length || 1} members
           </p>
         </div>
         <button
           type="button"
           onClick={handleExportCsv}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[12px] font-semibold cursor-pointer"
+          className="inline-flex items-center gap-1.5 min-h-[42px] px-4 rounded-[12px] bg-white text-[#0F4C45] hover:bg-[#F2F5F4] text-[13px] font-bold cursor-pointer transition-colors"
         >
-          <Download size={13} /> Export CSV
+          <Download size={14} /> Export CSV
         </button>
       </div>
 
-      <div className="mb-4">
-        <p className="text-[11px] font-bold uppercase tracking-[0.5px] text-sage-gray mb-2">
-          Spending by Category
+      <div className="mb-5">
+        <p className="text-[12.5px] font-semibold text-muted-foreground mb-2.5">
+          Spending by category
         </p>
         {stats.categories.length === 0 ? (
           <p className="text-[12px] text-sage-gray">No expenses recorded yet.</p>
@@ -1095,8 +1097,8 @@ function ExpenseInsightsModal({ isOpen, onClose, expenses, members, currentUserI
       </div>
 
       <div>
-        <p className="text-[11px] font-bold uppercase tracking-[0.5px] text-sage-gray mb-2">
-          Contributions by Payer
+        <p className="text-[12.5px] font-semibold text-muted-foreground mb-2.5">
+          Contributions by payer
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {stats.payers.map(([name, amt]) => (
@@ -1189,8 +1191,10 @@ function SettleModal({ isOpen, onClose, debt, members, onConfirm }) {
     <Modal isOpen={isOpen} onClose={onClose} title={`Settle with ${debt.user?.name || 'Roommate'}`}>
       <div className="text-center mb-4">
         <Avatar name={debt.user?.name} size="lg" className="mx-auto mb-2" />
-        <p className="text-[13px] text-sage-gray">Outstanding debt</p>
-        <p className="text-[24px] font-extrabold text-terracotta">{formatCurrency(maxAmount)}</p>
+        <p className="text-[13px] text-muted-foreground">Outstanding debt</p>
+        <p className="font-display text-[32px] font-extrabold text-accent tabular-nums leading-tight mt-0.5">
+          {formatCurrency(maxAmount)}
+        </p>
       </div>
 
       <div className={ui.formGroup}>
@@ -1467,10 +1471,10 @@ function BalanceModal({
 
       {tab === 'balances' ? (
         <div>
-          <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-secondary border border-border mb-3.5 flex-wrap">
+          <div className="flex items-center justify-between gap-3 p-4 rounded-[16px] bg-secondary/80 border border-border mb-4 flex-wrap">
             <div className="flex flex-col">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.4px] text-sage-gray">Net balance</span>
-              <span className="text-[11.5px] text-sage-gray mt-0.5">
+              <span className="text-[12px] font-semibold text-muted-foreground">Net balance</span>
+              <span className="text-[12.5px] text-muted-foreground mt-0.5">
                 {netBalance > 0
                   ? `You are owed ${formatCurrency(netBalance)} overall`
                   : netBalance < 0
@@ -1479,8 +1483,8 @@ function BalanceModal({
               </span>
             </div>
             <span
-              className={`text-[18px] font-extrabold ${
-                netBalance > 0 ? 'text-success' : netBalance < 0 ? 'text-terracotta' : 'text-charcoal'
+              className={`font-display text-[24px] font-extrabold tabular-nums ${
+                netBalance > 0 ? 'text-success' : netBalance < 0 ? 'text-accent' : 'text-foreground'
               }`}
             >
               {netBalance > 0
@@ -1491,7 +1495,7 @@ function BalanceModal({
             </span>
           </div>
 
-          <div className="text-[11px] font-bold uppercase tracking-[0.5px] text-sage-gray mt-3.5 mb-2">You owe</div>
+          <div className="text-[12px] font-semibold text-muted-foreground mt-4 mb-2">You owe</div>
           {youOweList.length === 0 ? (
             <p className="text-[12px] text-sage-gray py-1.5">You don&apos;t owe any flatmates right now. 🎉</p>
           ) : (
@@ -1525,7 +1529,7 @@ function BalanceModal({
             ))
           )}
 
-          <div className="text-[11px] font-bold uppercase tracking-[0.5px] text-sage-gray mt-3.5 mb-2">
+          <div className="text-[12px] font-semibold text-muted-foreground mt-4 mb-2">
             Owed to you
           </div>
           {owedToYouList.length === 0 ? (
@@ -1774,7 +1778,7 @@ function ExpenseDetailModal({
             )}
           </div>
           {expense.description && <p className="text-[12.5px] text-sage-gray mt-1 break-words">{expense.description}</p>}
-          <div className="text-[28px] font-extrabold text-charcoal my-2">{formatCurrency(expense.amount)}</div>
+          <div className="text-[32px] font-display font-extrabold text-foreground tabular-nums my-2">{formatCurrency(expense.amount)}</div>
           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-forest/10 text-forest text-[11px] font-semibold">
             <CheckCircle2 size={13} />
             <span>{expense.settled ? 'Settled Up' : 'Active in Ledger'}</span>
@@ -1862,8 +1866,8 @@ function ExpenseDetailModal({
         </div>
 
         <div>
-          <div className="text-[11px] font-bold uppercase tracking-[0.5px] text-sage-gray mb-2">
-            Participant Shares ({shares.length > 0 ? shares.length : expense.participants?.length || 0})
+          <div className="text-[12px] font-semibold text-muted-foreground mb-2">
+            Participant shares ({shares.length > 0 ? shares.length : expense.participants?.length || 0})
           </div>
           <div className="rounded-xl border border-border overflow-hidden mb-4">
             {shares.length > 0
@@ -2211,20 +2215,20 @@ export default function Expenses() {
   }
 
   return (
-    <div className={ui.page}>
-      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
+    <div className={ui.pageWide}>
+      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }}>
         <div className={ui.pageHeader}>
           <div>
             <h1 className={ui.pageTitle}>Expenses</h1>
-            <p className={ui.pageSub}>Household money ledger</p>
+            <p className={ui.pageSub}>Household money ledger & settlements</p>
           </div>
-          <div className="flex gap-1.5 flex-wrap">
+          <div className="flex gap-2 flex-wrap">
             <button
               className={`${ui.btnSecondary} ${ui.btnSm}`}
               onClick={() => setShowInsightsModal(true)}
               title="View spending insights & export CSV"
             >
-              <BarChart3 size={14} />
+              <BarChart3 size={15} />
               <span>Insights</span>
             </button>
             <button
@@ -2232,65 +2236,69 @@ export default function Expenses() {
               onClick={() => setShowRecurringModal(true)}
               title="Manage recurring expenses"
             >
-              <Repeat size={14} />
-              <span>Recurring{recurringExpenses.length > 0 ? ` (${recurringExpenses.length})` : ''}</span>
+              <Repeat size={15} />
+              <span className="tabular-nums">Recurring{recurringExpenses.length > 0 ? ` (${recurringExpenses.length})` : ''}</span>
             </button>
             <button className={ui.btnPrimary} onClick={() => setShowAdd(true)}>
-              <Plus size={14} /> Add
+              <Plus size={16} /> Add
             </button>
           </div>
         </div>
 
         <div
-          className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2.5 mb-3"
+          className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-3 mb-5"
           title="Click to view full balance details & settle debts"
         >
-          <div
-            className={`${ui.card} py-3.5 px-4 cursor-pointer transition-all duration-150 hover:-translate-y-px hover:border-forest hover:shadow-[0_4px_12px_rgba(36,59,54,0.06)]`}
+          <button
+            type="button"
+            className="rounded-[20px] bg-card border border-border p-4 sm:p-5 text-left cursor-pointer transition-colors hover:border-accent/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             onClick={() => setShowBalanceModal(true)}
           >
-            <div className="flex items-center justify-between">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.4px] text-sage-gray">You owe</p>
-              <ChevronRight size={13} className="text-sage-gray" />
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[12.5px] font-semibold text-muted-foreground">You owe</p>
+              <ChevronRight size={15} className="text-muted-foreground shrink-0" />
             </div>
-            <p className="text-[20px] font-extrabold leading-tight my-1 text-terracotta">
+            <p className="font-display text-[26px] sm:text-[32px] font-extrabold leading-[1.08] tracking-[-0.03em] my-1.5 text-accent tabular-nums">
               {formatCurrency(totalOwed)}
             </p>
-            <p className="text-[11px] text-sage-gray">to flatmates · tap to settle</p>
-          </div>
+            <p className="text-[12px] text-muted-foreground">Tap to review and settle debts</p>
+          </button>
 
-          <div
-            className={`${ui.card} py-3.5 px-4 cursor-pointer transition-all duration-150 hover:-translate-y-px hover:border-forest hover:shadow-[0_4px_12px_rgba(36,59,54,0.06)]`}
+          <button
+            type="button"
+            className="rounded-[20px] bg-card border border-border p-4 sm:p-5 text-left cursor-pointer transition-colors hover:border-success/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             onClick={() => setShowBalanceModal(true)}
           >
-            <div className="flex items-center justify-between">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.4px] text-sage-gray">You&apos;re owed</p>
-              <ChevronRight size={13} className="text-sage-gray" />
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[12.5px] font-semibold text-muted-foreground">You&apos;re owed</p>
+              <ChevronRight size={15} className="text-muted-foreground shrink-0" />
             </div>
-            <p className="text-[20px] font-extrabold leading-tight my-1 text-success">
+            <p className="font-display text-[26px] sm:text-[32px] font-extrabold leading-[1.08] tracking-[-0.03em] my-1.5 text-success tabular-nums">
               {formatCurrency(totalOwedToYou)}
             </p>
-            <p className="text-[11px] text-sage-gray">from flatmates · tap to view</p>
-          </div>
+            <p className="text-[12px] text-muted-foreground">Tap to view full breakdown</p>
+          </button>
         </div>
 
-        <div className="flex gap-2 mb-2.5 items-center">
-          <div className="relative flex-1">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-sage-gray pointer-events-none" />
+        <div className="flex gap-2 mb-3 items-center">
+          <div className="relative flex-1 min-w-0">
+            <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
             <input
-              className={`${ui.input} !pl-[34px]`}
+              className={`${ui.input} !pl-10`}
               placeholder="Search expenses, category, or notes..."
+              aria-label="Search expenses"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
           <button
             type="button"
-            className={`${showFilters || payerFilter || memberFilter || datePreset !== 'all' ? ui.btnPrimary : ui.btnSecondary} ${ui.btnSm} shrink-0`}
+            className={`${showFilters || payerFilter || memberFilter || datePreset !== 'all' ? ui.btnPrimary : ui.btnSecondary} shrink-0`}
             onClick={() => setShowFilters((p) => !p)}
             title="Toggle date & member filters"
+            aria-expanded={showFilters}
           >
-            <SlidersHorizontal size={14} />
+            <SlidersHorizontal size={15} />
             <span className="hidden sm:inline">Filters</span>
           </button>
         </div>
@@ -2417,21 +2425,21 @@ export default function Expenses() {
         </div>
 
         {/* Filtered Total Summary */}
-        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-secondary/50 border border-border mb-2.5 text-[12px]">
-          <span className="text-sage-gray">
+        <div className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-[14px] bg-secondary/70 border border-border mb-3.5 text-[13px] flex-wrap">
+          <span className="text-muted-foreground font-medium tabular-nums">
             {serverPageData.loading
               ? 'Filtering...'
               : `${filteredTotalCount} expense${filteredTotalCount === 1 ? '' : 's'}${hasActiveFilters ? ' matching' : ''}`}
           </span>
-          <div className="flex items-center gap-2.5">
-            <span className="font-extrabold text-charcoal">
-              Total: {formatCurrency(filteredTotalAmount)}
+          <div className="flex items-center gap-3">
+            <span className="font-display font-extrabold text-foreground tabular-nums">
+              Total {formatCurrency(filteredTotalAmount)}
             </span>
             {hasActiveFilters && (
               <button
                 type="button"
                 onClick={clearFilters}
-                className="text-[11px] font-semibold text-forest hover:underline cursor-pointer"
+                className="text-[12.5px] font-semibold text-primary hover:underline cursor-pointer"
               >
                 Clear
               </button>
@@ -2523,20 +2531,22 @@ export default function Expenses() {
 
                     <div className="flex items-center gap-2.5 shrink-0">
                       <div className="text-right">
-                        <p className="text-[14px] font-extrabold text-charcoal">{formatCurrency(expense.amount)}</p>
+                        <p className="font-display text-[16px] font-extrabold text-foreground tabular-nums leading-tight">
+                          {formatCurrency(expense.amount)}
+                        </p>
                         {isPayer ? (
-                          <p className="text-[11px] font-semibold mt-0.5 text-success">
+                          <p className="text-[11.5px] font-semibold mt-0.5 text-success tabular-nums">
                             +you get {formatCurrency(othersShare)}
                           </p>
                         ) : myShare > 0 ? (
-                          <p className="text-[11px] font-semibold mt-0.5 text-terracotta">
+                          <p className="text-[11.5px] font-semibold mt-0.5 text-accent tabular-nums">
                             -your share {formatCurrency(myShare)}
                           </p>
                         ) : (
-                          <p className="text-[11px] font-semibold mt-0.5 text-sage-gray">not involved</p>
+                          <p className="text-[11.5px] font-medium mt-0.5 text-muted-foreground">not involved</p>
                         )}
                       </div>
-                      <ChevronRight size={16} className="text-sage-gray opacity-60 shrink-0" />
+                      <ChevronRight size={16} className="text-muted-foreground opacity-70 shrink-0" />
                     </div>
                   </div>
 

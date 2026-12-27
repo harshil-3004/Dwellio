@@ -328,7 +328,7 @@ function BillModal({ isOpen, onClose, billToEdit, onSave }) {
                 key={ic.key}
                 className={`w-9 h-9 rounded-[10px] flex items-center justify-center border border-transparent transition-all cursor-pointer ${
                   isSelected
-                    ? 'bg-forest text-white'
+                    ? 'bg-primary text-primary-foreground'
                     : 'bg-secondary text-sage-gray hover:text-charcoal'
                 }`}
                 title={ic.label}
@@ -573,39 +573,43 @@ export default function Bills() {
   }
 
   return (
-    <div className={ui.page}>
-      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
-        <div className={`${ui.pageHeader} !mb-3.5`}>
+    <div className={ui.pageWide}>
+      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }}>
+        <div className={ui.pageHeader}>
           <div>
             <h1 className={ui.pageTitle}>Bills</h1>
             <p className={ui.pageSub}>Household bills & recurring payments</p>
           </div>
           <button className={ui.btnPrimary} onClick={() => setIsAddModalOpen(true)}>
-            <Plus size={15} /> Add bill
+            <Plus size={16} /> Add bill
           </button>
         </div>
 
-        <div className="grid grid-cols-1 min-[481px]:grid-cols-[1.4fr_1fr] gap-2.5 mb-3.5">
-          <div className="rounded-2xl bg-forest text-ivory px-5 py-[18px] flex flex-col justify-between gap-2">
+        <div className="grid grid-cols-1 md:grid-cols-[1.5fr_1fr] gap-3.5 mb-5">
+          <div className="rounded-[22px] bg-[var(--hero-bg)] text-[var(--hero-fg)] blueprint-grid border border-[var(--hero-border)] p-5 sm:p-6 flex flex-col justify-between gap-2">
             <div>
-              <p className="text-[11px] font-medium opacity-75 mb-1">Total upcoming due</p>
-              <p className="text-[24px] sm:text-[26px] font-extrabold leading-tight">
+              <p className="text-[12.5px] font-medium text-[var(--hero-muted)] mb-1">Total upcoming due</p>
+              <p className="font-display text-[32px] sm:text-[38px] font-extrabold leading-[1.04] tracking-[-0.04em] text-white tabular-nums">
                 {formatCurrency(totalUpcoming)}
               </p>
             </div>
-            <p className="text-[11px] opacity-70">
+            <p className="text-[12.5px] text-[var(--hero-muted)] tabular-nums">
               {upcomingBills.length} {upcomingBills.length === 1 ? 'bill' : 'bills'} awaiting payment
             </p>
           </div>
 
-          <div className="grid grid-cols-2 min-[481px]:grid-cols-1 gap-2.5">
-            <div className={`${ui.card} px-4 py-3 flex flex-col justify-center`}>
-              <span className="text-[11px] text-sage-gray font-medium">Settled this month</span>
-              <span className="text-[16px] font-extrabold text-success mt-0.5">{formatCurrency(totalPaid)}</span>
+          <div className="grid grid-cols-2 md:grid-cols-1 gap-3">
+            <div className="rounded-[18px] bg-card border border-border px-4 sm:px-5 py-3.5 flex flex-col justify-center">
+              <span className="text-[12px] text-muted-foreground font-medium">Settled this month</span>
+              <span className="font-display text-[22px] font-extrabold text-success mt-0.5 tabular-nums">
+                {formatCurrency(totalPaid)}
+              </span>
             </div>
-            <div className={`${ui.card} px-4 py-3 flex flex-col justify-center`}>
-              <span className="text-[11px] text-sage-gray font-medium">Active Bills</span>
-              <span className="text-[16px] font-extrabold text-charcoal mt-0.5">{bills.length}</span>
+            <div className="rounded-[18px] bg-card border border-border px-4 sm:px-5 py-3.5 flex flex-col justify-center">
+              <span className="text-[12px] text-muted-foreground font-medium">Active bills</span>
+              <span className="font-display text-[22px] font-extrabold text-foreground mt-0.5 tabular-nums">
+                {bills.length}
+              </span>
             </div>
           </div>
         </div>
@@ -614,22 +618,27 @@ export default function Bills() {
         {trends.length > 0 && (() => {
           const maxTotal = Math.max(...trends.map((t) => t.totalPaise || 0), 1);
           return (
-            <div className={`${ui.card} p-3.5 mb-3.5`}>
-              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.5px] text-sage-gray mb-2.5">
-                <TrendingUp size={12} className="text-forest" /> Monthly bill trend
+            <div className={`${ui.card} p-4 sm:p-5 mb-5`}>
+              <div className="flex items-center gap-2 text-[12.5px] font-semibold text-muted-foreground mb-3">
+                <TrendingUp size={14} className="text-primary" /> Monthly bill trend
               </div>
-              <div className="flex items-end gap-2 h-16">
+              <div className="flex items-end gap-2.5 h-24">
                 {trends.slice(-6).map((t) => {
-                  const pct = Math.max(8, Math.round(((t.totalPaise || 0) / maxTotal) * 100));
+                  const pct = Math.max(10, Math.round(((t.totalPaise || 0) / maxTotal) * 100));
                   return (
-                    <div key={t.cycleKey} className="flex-1 flex flex-col items-center gap-1 min-w-0">
-                      <span className="text-[9.5px] font-bold text-charcoal truncate">
+                    <div key={t.cycleKey} className="flex-1 flex flex-col items-center gap-1.5 min-w-0 h-full">
+                      <span className="text-[10.5px] font-bold text-foreground truncate tabular-nums">
                         {formatCurrency(Math.round((t.totalPaise || 0) / 100))}
                       </span>
                       <div className="w-full flex-1 flex items-end">
-                        <div className="w-full rounded-t-md bg-forest/80" style={{ height: `${pct}%` }} />
+                        <div
+                          className="w-full rounded-t-[8px] bg-primary/85 transition-all duration-300"
+                          style={{ height: `${pct}%` }}
+                        />
                       </div>
-                      <span className="text-[9.5px] text-sage-gray">{t.cycleKey.slice(5)}</span>
+                      <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
+                        {t.cycleKey.slice(5)}
+                      </span>
                     </div>
                   );
                 })}
@@ -660,12 +669,13 @@ export default function Bills() {
             </button>
           </div>
 
-          <div className="relative w-full sm:w-[210px]">
-            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-sage-gray pointer-events-none" />
+          <div className="relative w-full sm:w-[240px]">
+            <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
             <input
               type="text"
-              className="w-full pl-8 pr-3 py-[7px] rounded-[10px] bg-secondary border border-border text-[12.5px] text-charcoal placeholder:text-sage-gray outline-none focus:border-forest transition-colors"
+              className={`${ui.input} !pl-10 !min-h-[40px] !text-[13px]`}
               placeholder="Search bills or payer..."
+              aria-label="Search bills"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -798,11 +808,11 @@ export default function Bills() {
                       </div>
 
                       <div className="text-right shrink-0">
-                        <p className="text-[15px] font-extrabold text-charcoal">
+                        <p className="font-display text-[17px] font-extrabold text-foreground tabular-nums">
                           {bill.needsAmount && !isPaid ? 'TBD' : formatCurrency(bill.amount)}
                         </p>
                         {!bill.needsAmount && (
-                          <p className="text-[11px] text-sage-gray mt-0.5">
+                          <p className="text-[11.5px] text-muted-foreground mt-0.5 tabular-nums">
                             {formatCurrency(splitAmount)} each ({splitCount})
                           </p>
                         )}
@@ -855,28 +865,31 @@ export default function Bills() {
                         )}
 
                         <button
-                          className="w-7 h-7 rounded-lg bg-secondary text-sage-gray hover:bg-border hover:text-charcoal flex items-center justify-center transition-colors cursor-pointer"
+                          className="min-w-[40px] min-h-[40px] sm:min-w-[34px] sm:min-h-[34px] rounded-[10px] bg-secondary text-muted-foreground hover:bg-muted hover:text-foreground flex items-center justify-center transition-colors cursor-pointer"
                           title="Payment history"
+                          aria-label="Payment history"
                           onClick={() => openHistoryModal(bill)}
                         >
-                          <History size={12} />
+                          <History size={15} />
                         </button>
 
                         <button
-                          className="w-7 h-7 rounded-lg bg-secondary text-sage-gray hover:bg-border hover:text-charcoal flex items-center justify-center transition-colors cursor-pointer"
+                          className="min-w-[40px] min-h-[40px] sm:min-w-[34px] sm:min-h-[34px] rounded-[10px] bg-secondary text-muted-foreground hover:bg-muted hover:text-foreground flex items-center justify-center transition-colors cursor-pointer"
                           title="Edit bill"
+                          aria-label="Edit bill"
                           onClick={() => setEditingBill(bill)}
                         >
-                          <Edit3 size={12} />
+                          <Edit3 size={15} />
                         </button>
 
                         {canDeleteBill(bill) && (
                           <button
-                            className="w-7 h-7 rounded-lg bg-secondary text-sage-gray hover:bg-danger/10 hover:text-danger flex items-center justify-center transition-colors cursor-pointer"
+                            className="min-w-[40px] min-h-[40px] sm:min-w-[34px] sm:min-h-[34px] rounded-[10px] bg-secondary text-muted-foreground hover:bg-[var(--danger-soft)] hover:text-danger flex items-center justify-center transition-colors cursor-pointer"
                             title="Delete bill"
+                            aria-label="Delete bill"
                             onClick={() => setConfirmDeleteId(bId)}
                           >
-                            <Trash2 size={12} />
+                            <Trash2 size={15} />
                           </button>
                         )}
                       </div>

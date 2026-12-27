@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dwellio-v10';
+const CACHE_NAME = 'dwellio-v11';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

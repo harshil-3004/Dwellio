@@ -58,14 +58,14 @@ export default function BalanceExplainModal({ isOpen, onClose, counterparty }) {
       ) : data ? (
         <div>
           {/* Summary Header */}
-          <div className="p-3.5 rounded-xl bg-secondary border border-border flex items-center justify-between gap-3 mb-3.5 flex-wrap">
-            <div className="flex items-center gap-2.5 min-w-0">
+          <div className="p-4 rounded-[16px] bg-secondary/80 border border-border flex items-center justify-between gap-3 mb-4 flex-wrap">
+            <div className="flex items-center gap-3 min-w-0">
               <Avatar name={name} size="sm" />
               <div className="min-w-0">
-                <p className="text-[12px] font-semibold text-sage-gray uppercase tracking-[0.4px]">
+                <p className="text-[12px] font-semibold text-muted-foreground">
                   Direct shared balance
                 </p>
-                <p className="text-[12px] text-charcoal">
+                <p className="text-[13px] font-medium text-foreground">
                   {data.directNetPaise > 0
                     ? `${name} owes you`
                     : data.directNetPaise < 0
@@ -76,20 +76,20 @@ export default function BalanceExplainModal({ isOpen, onClose, counterparty }) {
             </div>
             <div className="text-right">
               <p
-                className={`text-[18px] font-extrabold ${
+                className={`font-display text-[22px] font-extrabold tabular-nums leading-tight ${
                   data.directNetPaise > 0
                     ? 'text-success'
                     : data.directNetPaise < 0
-                    ? 'text-terracotta'
-                    : 'text-charcoal'
+                    ? 'text-accent'
+                    : 'text-foreground'
                 }`}
               >
                 {data.directNetPaise > 0 ? '+' : data.directNetPaise < 0 ? '-' : ''}
                 {formatExact(data.directNetPaise)}
               </p>
               {data.matchesExact && (
-                <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-success">
-                  <CheckCircle2 size={11} /> Exact match
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-success">
+                  <CheckCircle2 size={12} /> Exact match
                 </span>
               )}
             </div>
@@ -97,31 +97,31 @@ export default function BalanceExplainModal({ isOpen, onClose, counterparty }) {
 
           {/* Smart Settlement Netting Explanation */}
           {data.smartContext?.enabled && data.smartContext.differsFromDirect && (
-            <div className="p-3.5 rounded-xl border border-forest/25 bg-forest/5 mb-3.5">
-              <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-charcoal mb-1">
-                <Sparkles size={14} className="text-forest" />
-                <span>Smart Settlement Netting</span>
+            <div className="p-4 rounded-[16px] border border-primary/25 bg-[var(--brand-soft)]/60 mb-4">
+              <div className="flex items-center gap-1.5 text-[13px] font-bold text-foreground mb-1">
+                <Sparkles size={14} className="text-primary" />
+                <span>Smart settlement netting</span>
               </div>
-              <p className="text-[12px] text-sage-gray leading-relaxed mb-2.5">
+              <p className="text-[12.5px] text-muted-foreground leading-relaxed mb-3">
                 {data.smartContext.reason}
               </p>
-              <div className="grid grid-cols-2 gap-2 mb-2.5">
-                <div className="p-2 rounded-lg bg-card border border-border">
-                  <p className="text-[10px] font-semibold text-sage-gray uppercase">Your overall net</p>
+              <div className="grid grid-cols-2 gap-2.5 mb-2.5">
+                <div className="p-2.5 rounded-[12px] bg-card border border-border">
+                  <p className="text-[11px] font-medium text-muted-foreground">Your overall net</p>
                   <p
-                    className={`text-[13px] font-extrabold ${
-                      data.smartContext.myOverallNetPaise >= 0 ? 'text-success' : 'text-terracotta'
+                    className={`font-display text-[15px] font-extrabold tabular-nums ${
+                      data.smartContext.myOverallNetPaise >= 0 ? 'text-success' : 'text-accent'
                     }`}
                   >
                     {data.smartContext.myOverallNetPaise > 0 ? '+' : data.smartContext.myOverallNetPaise < 0 ? '-' : ''}
                     {formatExact(data.smartContext.myOverallNetPaise)}
                   </p>
                 </div>
-                <div className="p-2 rounded-lg bg-card border border-border">
-                  <p className="text-[10px] font-semibold text-sage-gray uppercase truncate">{name}&apos;s overall net</p>
+                <div className="p-2.5 rounded-[12px] bg-card border border-border">
+                  <p className="text-[11px] font-medium text-muted-foreground truncate">{name}&apos;s overall net</p>
                   <p
-                    className={`text-[13px] font-extrabold ${
-                      data.smartContext.otherOverallNetPaise >= 0 ? 'text-success' : 'text-terracotta'
+                    className={`font-display text-[15px] font-extrabold tabular-nums ${
+                      data.smartContext.otherOverallNetPaise >= 0 ? 'text-success' : 'text-accent'
                     }`}
                   >
                     {data.smartContext.otherOverallNetPaise > 0
@@ -134,18 +134,18 @@ export default function BalanceExplainModal({ isOpen, onClose, counterparty }) {
                 </div>
               </div>
               {data.smartContext.relatedDirectDebts?.length > 0 && (
-                <div className="p-2.5 rounded-lg bg-card border border-border">
-                  <p className="text-[10.5px] font-bold text-sage-gray uppercase mb-1">
+                <div className="p-3 rounded-[12px] bg-card border border-border">
+                  <p className="text-[11px] font-semibold text-muted-foreground mb-1.5">
                     Underlying direct debts being netted
                   </p>
                   {data.smartContext.relatedDirectDebts.map((d, idx) => (
-                    <div key={idx} className="flex items-center justify-between text-[11.5px] py-1 border-b border-dashed border-border last:border-b-0">
-                      <span className="flex items-center gap-1 text-charcoal min-w-0 truncate">
+                    <div key={idx} className="flex items-center justify-between text-[12px] py-1 border-b border-dashed border-border last:border-b-0">
+                      <span className="flex items-center gap-1 text-foreground min-w-0 truncate">
                         <strong className="truncate">{d.from?.name}</strong>
-                        <ArrowRight size={10} className="text-sage-gray shrink-0" />
+                        <ArrowRight size={11} className="text-muted-foreground shrink-0" />
                         <strong className="truncate">{d.to?.name}</strong>
                       </span>
-                      <span className="font-bold text-forest shrink-0">{formatExact(d.amountPaise)}</span>
+                      <span className="font-bold text-primary shrink-0 tabular-nums">{formatExact(d.amountPaise)}</span>
                     </div>
                   ))}
                 </div>
@@ -154,31 +154,31 @@ export default function BalanceExplainModal({ isOpen, onClose, counterparty }) {
           )}
 
           {/* Chronological Timeline */}
-          <p className="text-[11px] font-bold uppercase tracking-[0.5px] text-sage-gray mb-2">
+          <p className="text-[12px] font-semibold text-muted-foreground mb-2">
             Direct ledger history ({data.timeline.length})
           </p>
 
           {data.timeline.length === 0 ? (
-            <p className="text-[12.5px] text-sage-gray text-center py-5 rounded-xl bg-secondary/40 border border-border">
+            <p className="text-[13px] text-muted-foreground text-center py-6 rounded-[14px] bg-secondary/50 border border-border">
               No direct expenses or settlements recorded between you and {name}.
             </p>
           ) : (
-            <div className="rounded-xl border border-border overflow-hidden max-h-[300px] overflow-y-auto divide-y divide-border">
+            <div className="rounded-[14px] border border-border overflow-hidden max-h-[320px] overflow-y-auto divide-y divide-border">
               {data.timeline.map((ev) => (
-                <div key={`${ev.kind}_${ev.id}`} className="p-3 bg-card flex items-start justify-between gap-3">
+                <div key={`${ev.kind}_${ev.id}`} className="p-3.5 bg-card flex items-start justify-between gap-3">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[13px] font-semibold text-charcoal truncate">{ev.title}</span>
+                      <span className="text-[13.5px] font-semibold text-foreground truncate">{ev.title}</span>
                       {ev.kind === 'expense' && ev.category && (
                         <CategoryBadge category={ev.category} size="xs" />
                       )}
                       {ev.disputed && (
-                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-warning/15 text-warning text-[10px] font-bold">
-                          <AlertTriangle size={9} /> Disputed
+                        <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[var(--warning-soft)] text-warning text-[10.5px] font-bold">
+                          <AlertTriangle size={10} /> Disputed
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] text-sage-gray mt-0.5">
+                    <p className="text-[11.5px] text-muted-foreground mt-0.5">
                       {ev.date}
                       {ev.time ? ` · ${ev.time}` : ''}
                       {ev.kind === 'expense'
@@ -188,14 +188,14 @@ export default function BalanceExplainModal({ isOpen, onClose, counterparty }) {
                   </div>
                   <div className="text-right shrink-0">
                     <p
-                      className={`text-[13px] font-bold ${
-                        ev.deltaPaise >= 0 ? 'text-success' : 'text-terracotta'
+                      className={`text-[13.5px] font-bold tabular-nums ${
+                        ev.deltaPaise >= 0 ? 'text-success' : 'text-accent'
                       }`}
                     >
                       {ev.deltaPaise >= 0 ? '+' : '-'}
                       {formatExact(ev.deltaPaise)}
                     </p>
-                    <p className="text-[10.5px] text-sage-gray">
+                    <p className="text-[11px] text-muted-foreground tabular-nums">
                       Running: {ev.runningBalancePaise > 0 ? '+' : ev.runningBalancePaise < 0 ? '-' : ''}
                       {formatExact(ev.runningBalancePaise)}
                     </p>

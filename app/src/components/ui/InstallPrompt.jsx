@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Download, X, Share2, MoreVertical, Smartphone } from 'lucide-react';
 import { usePWA } from '../../context/PWAContext';
+import Button from '../ds/Button';
 
 export default function InstallPrompt() {
   const { isStandalone, isInstallable, promptInstall } = usePWA();
@@ -14,22 +15,16 @@ export default function InstallPrompt() {
 
   useEffect(() => {
     if (isStandalone) return;
-
     const timer = setTimeout(() => {
-      if (!dismissed) {
-        setShow(true);
-      }
+      if (!dismissed) setShow(true);
     }, 1200);
-
     return () => clearTimeout(timer);
   }, [isStandalone, dismissed]);
 
   const handleInstallClick = async () => {
     if (isInstallable) {
       const result = await promptInstall();
-      if (result.outcome === 'accepted') {
-        setShow(false);
-      }
+      if (result.outcome === 'accepted') setShow(false);
     } else {
       setShowGuide(true);
     }
@@ -47,35 +42,37 @@ export default function InstallPrompt() {
       <AnimatePresence>
         {show && (
           <motion.div
-            className="fixed bottom-20 left-4 right-4 md:left-auto md:right-6 md:bottom-6 md:max-w-[380px] z-[9999] bg-forest text-ivory rounded-2xl px-4 py-3.5 flex items-center gap-3 shadow-[0_10px_35px_rgba(0,0,0,0.35)] border border-white/15"
-            initial={{ opacity: 0, y: 50, scale: 0.95 }}
+            className="fixed bottom-[calc(76px+env(safe-area-inset-bottom,0px))] left-3 right-3 md:left-auto md:right-6 md:bottom-6 md:max-w-[390px] z-[9990] bg-[var(--hero-bg)] text-white rounded-[18px] px-4 py-3.5 flex items-center gap-3 shadow-[0_14px_38px_rgba(0,0,0,0.28)] border border-white/15"
+            initial={{ opacity: 0, y: 36, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 50, scale: 0.95 }}
-            transition={{ type: 'spring', damping: 20, stiffness: 250 }}
+            exit={{ opacity: 0, y: 28, scale: 0.96 }}
+            transition={{ type: 'spring', damping: 24, stiffness: 280 }}
           >
-            <div className="w-[38px] h-[38px] rounded-[10px] bg-white/15 flex items-center justify-center shrink-0 text-white">
+            <div className="w-10 h-10 rounded-[12px] bg-white/15 flex items-center justify-center shrink-0 text-white">
               <Download size={18} />
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-[15px] font-bold text-white m-0">Install Dwellio App</p>
-              <p className="text-[13px] opacity-85 mt-0.5 text-[#E2DDD5]">
-                Add to home screen for the full app experience
+              <p className="font-display text-[14.5px] font-bold text-white leading-tight m-0">
+                Install Dwellio
+              </p>
+              <p className="text-[12px] text-white/80 mt-0.5 leading-snug">
+                Add to your home screen for quick offline access
               </p>
             </div>
             <button
               type="button"
-              className="px-4 py-2 rounded-full bg-white text-[#243B36] text-[13px] font-bold shrink-0 hover:bg-[#F7F4EE] hover:scale-[1.03] transition-all duration-150"
+              className="min-h-[40px] px-3.5 rounded-[11px] bg-white text-[#0F4C45] text-[13px] font-bold shrink-0 hover:bg-[#F2F5F4] transition-colors cursor-pointer"
               onClick={handleInstallClick}
             >
               Install
             </button>
             <button
               type="button"
-              className="w-7 h-7 flex items-center justify-center rounded-full text-white/60 hover:text-white hover:bg-white/15 shrink-0 transition-all duration-150"
+              className="min-w-[36px] min-h-[36px] -mr-1 flex items-center justify-center rounded-full text-white/75 hover:text-white hover:bg-white/15 shrink-0 transition-colors cursor-pointer"
               onClick={handleDismiss}
-              aria-label="Dismiss"
+              aria-label="Dismiss install banner"
             >
-              <X size={15} />
+              <X size={16} />
             </button>
           </motion.div>
         )}
@@ -84,93 +81,71 @@ export default function InstallPrompt() {
       <AnimatePresence>
         {showGuide && (
           <div
-            className="fixed inset-0 bg-black/55 backdrop-blur-xs z-[1000] flex items-center justify-center p-5"
+            className="fixed inset-0 bg-black/50 backdrop-blur-[2px] z-[1000] flex items-center justify-center p-4"
             onClick={() => setShowGuide(false)}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Install Dwellio instructions"
           >
             <motion.div
-              className="bg-white text-[#1A1A1A] rounded-[20px] p-6 max-w-[380px] w-full shadow-[0_20px_40px_rgba(0,0,0,0.2)]"
-              initial={{ scale: 0.9, opacity: 0 }}
+              className="bg-card text-card-foreground border border-border rounded-[22px] p-6 max-w-[390px] w-full shadow-[0_20px_48px_rgba(0,0,0,0.24)]"
+              initial={{ scale: 0.94, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
+              exit={{ scale: 0.94, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center gap-3 mb-5 relative">
-                <div className="w-9 h-9 rounded-[10px] bg-[#EBF2EE] text-[#243B36] flex items-center justify-center shrink-0">
-                  <Smartphone size={18} />
+              <div className="flex items-center gap-3 mb-5">
+                <div className="w-10 h-10 rounded-[12px] bg-[var(--brand-soft)] text-primary flex items-center justify-center shrink-0">
+                  <Smartphone size={19} />
                 </div>
-                <h3 className="text-[18px] font-bold text-[#243B36] m-0 flex-1">Install Dwellio</h3>
+                <h3 className="font-display text-[18px] font-bold text-foreground m-0 flex-1">
+                  Install Dwellio
+                </h3>
                 <button
                   type="button"
-                  className="text-[#888] p-1 hover:text-[#1A1A1A]"
+                  className="min-w-[40px] min-h-[40px] -mr-2 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
                   onClick={() => setShowGuide(false)}
+                  aria-label="Close"
                 >
-                  <X size={16} />
+                  <X size={17} />
                 </button>
               </div>
 
               {isIOS ? (
-                <div className="flex flex-col gap-3.5 mb-[22px]">
-                  <div className="flex items-start gap-3 text-[14px] text-[#444] leading-[1.45]">
-                    <span className="w-[22px] h-[22px] rounded-full bg-[#243B36] text-white text-[12px] font-bold flex items-center justify-center shrink-0 mt-px">
-                      1
-                    </span>
-                    <p>
-                      Tap the <strong>Share</strong> button <Share2 size={16} className="inline align-middle" /> in Safari.
-                    </p>
-                  </div>
-                  <div className="flex items-start gap-3 text-[14px] text-[#444] leading-[1.45]">
-                    <span className="w-[22px] h-[22px] rounded-full bg-[#243B36] text-white text-[12px] font-bold flex items-center justify-center shrink-0 mt-px">
-                      2
-                    </span>
-                    <p>
-                      Scroll down and tap <strong>"Add to Home Screen"</strong>.
-                    </p>
-                  </div>
-                  <div className="flex items-start gap-3 text-[14px] text-[#444] leading-[1.45]">
-                    <span className="w-[22px] h-[22px] rounded-full bg-[#243B36] text-white text-[12px] font-bold flex items-center justify-center shrink-0 mt-px">
-                      3
-                    </span>
-                    <p>
-                      Tap <strong>Add</strong> in the top-right corner.
-                    </p>
-                  </div>
+                <div className="flex flex-col gap-3.5 mb-6">
+                  {[
+                    <>Tap the <strong>Share</strong> button <Share2 size={15} className="inline align-middle mx-0.5" /> in Safari.</>,
+                    <>Scroll down and tap <strong>&ldquo;Add to Home Screen&rdquo;</strong>.</>,
+                    <>Tap <strong>Add</strong> in the top-right corner.</>,
+                  ].map((step, i) => (
+                    <div key={i} className="flex items-start gap-3 text-[13.5px] text-foreground leading-relaxed">
+                      <span className="w-6 h-6 rounded-full bg-primary text-primary-foreground text-[12px] font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                        {i + 1}
+                      </span>
+                      <p className="m-0">{step}</p>
+                    </div>
+                  ))}
                 </div>
               ) : (
-                <div className="flex flex-col gap-3.5 mb-[22px]">
-                  <div className="flex items-start gap-3 text-[14px] text-[#444] leading-[1.45]">
-                    <span className="w-[22px] h-[22px] rounded-full bg-[#243B36] text-white text-[12px] font-bold flex items-center justify-center shrink-0 mt-px">
-                      1
-                    </span>
-                    <p>
-                      Tap the browser menu <MoreVertical size={16} className="inline align-middle" /> (three dots) in Chrome.
-                    </p>
-                  </div>
-                  <div className="flex items-start gap-3 text-[14px] text-[#444] leading-[1.45]">
-                    <span className="w-[22px] h-[22px] rounded-full bg-[#243B36] text-white text-[12px] font-bold flex items-center justify-center shrink-0 mt-px">
-                      2
-                    </span>
-                    <p>
-                      Tap <strong>"Install app"</strong> or <strong>"Add to Home screen"</strong>.
-                    </p>
-                  </div>
-                  <div className="flex items-start gap-3 text-[14px] text-[#444] leading-[1.45]">
-                    <span className="w-[22px] h-[22px] rounded-full bg-[#243B36] text-white text-[12px] font-bold flex items-center justify-center shrink-0 mt-px">
-                      3
-                    </span>
-                    <p>
-                      Confirm the prompt by tapping <strong>Install</strong>.
-                    </p>
-                  </div>
+                <div className="flex flex-col gap-3.5 mb-6">
+                  {[
+                    <>Tap the browser menu <MoreVertical size={15} className="inline align-middle mx-0.5" /> (three dots) in Chrome.</>,
+                    <>Tap <strong>&ldquo;Install app&rdquo;</strong> or <strong>&ldquo;Add to Home screen&rdquo;</strong>.</>,
+                    <>Confirm the prompt by tapping <strong>Install</strong>.</>,
+                  ].map((step, i) => (
+                    <div key={i} className="flex items-start gap-3 text-[13.5px] text-foreground leading-relaxed">
+                      <span className="w-6 h-6 rounded-full bg-primary text-primary-foreground text-[12px] font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                        {i + 1}
+                      </span>
+                      <p className="m-0">{step}</p>
+                    </div>
+                  ))}
                 </div>
               )}
 
-              <button
-                type="button"
-                className="w-full p-3 rounded-xl bg-[#243B36] text-white font-semibold text-[15px] hover:opacity-90 transition-opacity"
-                onClick={() => setShowGuide(false)}
-              >
+              <Button variant="primary" size="lg" className="w-full" onClick={() => setShowGuide(false)}>
                 Got it
-              </button>
+              </Button>
             </motion.div>
           </div>
         )}

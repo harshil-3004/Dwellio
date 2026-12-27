@@ -268,7 +268,7 @@ export default function TestNotificationModal({ isOpen, onClose }) {
         ) : (
           <div className="px-3.5 py-3 rounded-[14px] bg-terracotta/12 border border-terracotta/30 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
-              <div className="w-[34px] h-[34px] rounded-[10px] bg-terracotta text-white flex items-center justify-center shrink-0">
+              <div className="w-[34px] h-[34px] rounded-[10px] bg-accent text-accent-foreground flex items-center justify-center shrink-0">
                 <Bell size={18} />
               </div>
               <div>

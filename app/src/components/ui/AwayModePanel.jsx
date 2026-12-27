@@ -144,7 +144,7 @@ export default function AwayModePanel() {
                   onClick={() => handleToggleCategory(cat)}
                   className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
                     on
-                      ? 'bg-forest text-white border-forest'
+                      ? 'bg-primary text-primary-foreground border-primary'
                       : 'bg-card text-sage-gray border-border hover:border-forest'
                   }`}
                 >

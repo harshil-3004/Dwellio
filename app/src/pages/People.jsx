@@ -365,7 +365,7 @@ export default function People() {
   const removeTargetNet = memberToRemove ? memberNetWarning[(memberToRemove.id || memberToRemove._id)?.toString()] || 0 : 0;
 
   return (
-    <div className={ui.page}>
+    <div className={ui.pageWide}>
       <motion.div variants={stagger} initial="hidden" animate="show">
         <motion.div variants={fadeUp} className={ui.pageHeader}>
           <div>
@@ -373,20 +373,20 @@ export default function People() {
             <p className={ui.pageSub}>{household.name}</p>
           </div>
           <button className={ui.btnPrimary} onClick={() => setShowAnnouncement(true)}>
-            <Bell size={13} /> Post
+            <Bell size={15} /> Post notice
           </button>
         </motion.div>
 
-        <motion.div variants={fadeUp} className={`${ui.card} flex items-center gap-4 px-4 py-5 mb-2.5 flex-wrap sm:flex-nowrap`}>
-          <div className="w-14 h-14 rounded-2xl bg-forest text-white flex items-center justify-center text-[18px] font-extrabold shrink-0">
+        <motion.div variants={fadeUp} className="rounded-[22px] bg-[var(--hero-bg)] text-[var(--hero-fg)] blueprint-grid border border-[var(--hero-border)] flex items-center gap-4 px-5 py-5 mb-5 flex-wrap sm:flex-nowrap">
+          <div className="w-14 h-14 rounded-[16px] bg-white/15 border border-white/20 text-white flex items-center justify-center font-display text-[20px] font-extrabold shrink-0">
             {household.shortName || 'FL'}
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-[15px] font-bold text-charcoal truncate">{household.name}</p>
-            <p className="text-[12px] text-sage-gray mt-0.5">
+            <p className="font-display text-[20px] font-extrabold text-white truncate">{household.name}</p>
+            <p className="text-[12.5px] text-[var(--hero-muted)] mt-0.5">
               {household.location ? `${household.location} · ` : ''}Est. {household.established || '2025'}
             </p>
-            <div className={`${ui.avatarStack} mt-2`}>
+            <div className={`${ui.avatarStack} mt-2.5`}>
               {(members || []).map((m) => (
                 <Avatar key={m.id || m._id} name={m.name} size="sm" />
               ))}
@@ -394,14 +394,17 @@ export default function People() {
           </div>
           {isAdmin && (
             <button
-              className={`${ui.btnSecondary} ${ui.btnSm}`}
+              className="inline-flex items-center gap-1.5 min-h-[42px] px-4 rounded-[12px] bg-white text-[#0F4C45] hover:bg-[#F2F5F4] text-[13px] font-bold cursor-pointer transition-colors shrink-0"
               onClick={openEditHouseholdModal}
               title="Edit household info"
             >
-              <Edit3 size={13} /> Edit
+              <Edit3 size={14} /> Edit
             </button>
           )}
         </motion.div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        <div className="flex flex-col gap-3 min-w-0">
 
         <motion.div variants={fadeUp} className={`${ui.card} mb-2.5`}>
           <div className={ui.cardHeader}>
@@ -430,7 +433,7 @@ export default function People() {
                 </div>
                 <span
                   className={`text-[11px] font-semibold px-2.5 py-[3px] rounded-full shrink-0 ${
-                    m.role === 'Admin' ? 'bg-forest text-white' : 'bg-secondary text-sage-gray'
+                    m.role === 'Admin' ? 'bg-primary text-primary-foreground' : 'bg-secondary text-muted-foreground'
                   }`}
                 >
                   {m.role || 'Member'}
@@ -461,14 +464,20 @@ export default function People() {
         <motion.div variants={fadeUp}>
           <AwayModePanel />
         </motion.div>
+        </div>
 
+        {/* Right column: Decisions & Notices (keeps both PollsPanel & Announcement polls distinct and working) */}
+        <div className="flex flex-col gap-3 min-w-0">
+          <p className="text-[12.5px] font-semibold text-muted-foreground px-1 -mb-1">
+            Decisions &amp; notices
+          </p>
         <motion.div variants={fadeUp}>
           <PollsPanel />
         </motion.div>
 
-        <motion.div variants={fadeUp} className={`${ui.card} mb-2.5`}>
+        <motion.div variants={fadeUp} className={`${ui.card}`}>
           <div className={ui.cardHeader}>
-            <span className={ui.cardHeaderTitle}>Announcements & Polls</span>
+            <span className={ui.cardHeaderTitle}>Announcements &amp; notice polls</span>
           </div>
           {(announcements || []).length === 0 ? (
             <div className="py-5 px-4 text-center">
@@ -559,7 +568,7 @@ export default function People() {
           )}
         </motion.div>
 
-        <motion.div variants={fadeUp} className={`${ui.card} mb-2.5`}>
+        <motion.div variants={fadeUp} className={`${ui.card}`}>
           <div className={ui.cardHeader}>
             <span className={ui.cardHeaderTitle}>Household info</span>
             {isAdmin && (
@@ -572,12 +581,12 @@ export default function People() {
             const Icon = info.icon;
             return (
               <div key={info.label} className={ui.cardRow}>
-                <div className="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center shrink-0">
-                  <Icon size={14} className="text-sage-gray" />
+                <div className="w-9 h-9 rounded-[11px] bg-secondary flex items-center justify-center shrink-0">
+                  <Icon size={15} className="text-muted-foreground" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-[11px] text-sage-gray mb-0.5">{info.label}</p>
-                  <p className="text-[13px] text-charcoal break-words">{info.value}</p>
+                  <p className="text-[11.5px] font-medium text-muted-foreground mb-0.5">{info.label}</p>
+                  <p className="text-[13.5px] text-foreground break-words">{info.value}</p>
                 </div>
               </div>
             );
@@ -585,27 +594,29 @@ export default function People() {
         </motion.div>
 
         {(houseRules || []).length > 0 && (
-          <motion.div variants={fadeUp} className={`${ui.card} mb-2.5`}>
+          <motion.div variants={fadeUp} className={`${ui.card}`}>
             <div className={ui.cardHeader}>
               <span className={ui.cardHeaderTitle}>House rules</span>
             </div>
             {houseRules.map((rule, i) => (
               <div key={i} className={ui.cardRow}>
-                <span className="w-4 text-[12px] font-bold text-sage-gray shrink-0">{i + 1}.</span>
-                <p className="text-[13px] text-charcoal break-words">{rule}</p>
+                <span className="w-5 text-[12.5px] font-bold text-primary shrink-0 tabular-nums">{i + 1}.</span>
+                <p className="text-[13.5px] text-foreground break-words">{rule}</p>
               </div>
             ))}
           </motion.div>
         )}
 
-        <motion.div variants={fadeUp} className="mt-3.5">
+        <motion.div variants={fadeUp}>
           <button
-            className={`${ui.btnSecondary} w-full py-3 !text-danger`}
+            className={`${ui.btnSecondary} w-full py-3 !text-danger hover:!border-danger/50`}
             onClick={() => setShowLeaveConfirm(true)}
           >
-            <LogOut size={14} /> Leave Household
+            <LogOut size={15} /> Leave household
           </button>
         </motion.div>
+        </div>
+        </div>
       </motion.div>
 
       <Modal isOpen={showAnnouncement} onClose={() => setShowAnnouncement(false)} title="Post announcement">

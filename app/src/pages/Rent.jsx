@@ -347,29 +347,29 @@ export default function Rent() {
   }
 
   return (
-    <div className={ui.page}>
-      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
+    <div className={ui.pageWide}>
+      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }}>
         <div className={ui.pageHeader}>
           <div>
-            <h1 className={ui.pageTitle}>Rent & Deposits</h1>
+            <h1 className={ui.pageTitle}>Rent & deposits</h1>
             <p className={ui.pageSub}>Pro-rated monthly rent & security deposit ledger</p>
           </div>
           {isAdmin && (
             <button type="button" className={ui.btnPrimary} onClick={openConfigModal}>
-              <Settings size={14} /> {config ? 'Edit rent' : 'Set up rent'}
+              <Settings size={15} /> {config ? 'Edit rent' : 'Set up rent'}
             </button>
           )}
         </div>
 
         {/* Summary Banner */}
-        <div className="rounded-2xl bg-forest text-ivory p-4 mb-3.5 flex items-center justify-between gap-3 flex-wrap">
+        <div className="rounded-[22px] bg-[var(--hero-bg)] text-[var(--hero-fg)] blueprint-grid border border-[var(--hero-border)] p-5 sm:p-6 mb-5 flex items-center justify-between gap-4 flex-wrap">
           <div>
-            <p className="text-[11px] uppercase tracking-[0.4px] opacity-75">Monthly Rent</p>
-            <p className="text-[24px] font-extrabold">
+            <p className="text-[12.5px] font-medium text-[var(--hero-muted)]">Monthly rent</p>
+            <p className="font-display text-[32px] sm:text-[38px] font-extrabold leading-[1.06] tracking-[-0.04em] text-white tabular-nums mt-0.5">
               {config ? fmtPaise(config.monthlyRentPaise) : 'Not configured'}
             </p>
             {config && (
-              <p className="text-[11px] opacity-75 mt-0.5">
+              <p className="text-[12.5px] text-[var(--hero-muted)] mt-1.5">
                 Due day {config.dueDay} · Paid by {config.payerName} · {config.splitMode} split
               </p>
             )}
@@ -379,20 +379,23 @@ export default function Rent() {
             <div className="flex items-center gap-2 flex-wrap">
               <input
                 type="month"
+                aria-label="Select rent cycle month"
                 value={cycleMonth}
                 onChange={(e) => setCycleMonth(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg bg-white/15 text-white text-[12px] border border-white/20 outline-none"
+                className="min-h-[44px] px-3 py-2 rounded-[12px] bg-white/14 text-white text-[13px] font-medium border border-white/25 outline-none focus:border-white [color-scheme:dark]"
               />
               <button
                 type="button"
                 onClick={() => handlePreviewCycle(config.vacantHandling)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-forest text-[12px] font-bold cursor-pointer hover:opacity-90"
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-[12px] bg-white text-[#0F4C45] text-[13.5px] font-bold cursor-pointer hover:bg-[#F2F5F4] transition-colors"
               >
-                <Sparkles size={13} /> Preview &amp; Generate
+                <Sparkles size={15} /> Preview &amp; generate
               </button>
             </div>
           )}
         </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start mb-4">
 
         {/* Members Move-in / Move-out */}
         <div className={`${ui.card} mb-3`}>
@@ -522,6 +525,8 @@ export default function Rent() {
         </div>
 
         {/* Security Deposits (separate from expense balances) */}
+        </div>
+
         <div className={ui.card}>
           <div className={ui.cardHeader}>
             <span className={ui.cardHeaderTitle}>

@@ -231,15 +231,15 @@ function ChoreItem({ chore, onToggle, onEdit, onDelete, canModify, currentUserId
       onClick={handleToggle}
     >
       <motion.div
-        className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all duration-150 ${
+        className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition-all duration-150 ${
           chore.done ? 'bg-success border-success' : 'border-border'
         }`}
-        animate={justCompleted ? { scale: [1, 1.3, 1] } : {}}
-        transition={{ duration: 0.3 }}
+        animate={justCompleted ? { scale: [1, 1.25, 1] } : {}}
+        transition={{ duration: 0.28 }}
       >
         {chore.done && (
-          <svg width="10" height="8" viewBox="0 0 10 8" fill="none">
-            <path d="M1 4l2.5 2.5L9 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          <svg width="11" height="9" viewBox="0 0 10 8" fill="none">
+            <path d="M1 4l2.5 2.5L9 1" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         )}
       </motion.div>
@@ -397,8 +397,8 @@ export default function Chores() {
   }
 
   return (
-    <div className={ui.page}>
-      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
+    <div className={ui.pageWide}>
+      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }}>
         <div className={ui.pageHeader}>
           <div>
             <h1 className={ui.pageTitle}>Chores</h1>
@@ -407,30 +407,30 @@ export default function Chores() {
             </p>
           </div>
           <button className={ui.btnPrimary} onClick={() => setShowAdd(true)}>
-            <Plus size={14} /> Add
+            <Plus size={16} /> Add chore
           </button>
         </div>
 
-        <div className="h-1.5 rounded-full bg-secondary overflow-hidden mb-3.5">
+        <div className="h-2 rounded-full bg-secondary overflow-hidden mb-4">
           <div
-            className="h-full rounded-full bg-forest transition-[width] duration-400"
+            className="h-full rounded-full bg-primary transition-[width] duration-400"
             style={{ width: todayTotal > 0 ? `${(todayDone / todayTotal) * 100}%` : '0%' }}
           />
         </div>
 
         {leaderboard.some((m) => m.count > 0) && (
-          <div className="flex items-center gap-2 flex-wrap px-3.5 py-2.5 rounded-xl bg-card border border-border mb-3.5">
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-sage-gray uppercase tracking-[0.4px]">
-              <Award size={12} className="text-forest" /> Fairness:
+          <div className="flex items-center gap-2 flex-wrap px-4 py-3 rounded-[16px] bg-card border border-border mb-4">
+            <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-muted-foreground">
+              <Award size={14} className="text-primary" /> Fairness
             </span>
             {leaderboard.map((m) => (
               <span
                 key={m.id}
-                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-secondary text-[11px] font-semibold text-charcoal"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-secondary text-[12px] font-semibold text-foreground"
               >
                 <Avatar name={m.name} size="xs" />
                 <span>{m.id === currentUserId ? 'You' : m.name}</span>
-                <span className="text-forest font-bold">{m.count}</span>
+                <span className="text-primary font-bold tabular-nums">{m.count}</span>
               </span>
             ))}
           </div>

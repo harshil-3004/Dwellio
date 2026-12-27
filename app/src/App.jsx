@@ -1,6 +1,6 @@
 import { Component } from 'react';
 import { Routes, Route, Navigate, useLocation, Link, useSearchParams } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import { useAuth } from './context/AuthContext';
 import AppShell from './components/layout/AppShell';
 import InstallPrompt from './components/ui/InstallPrompt';
@@ -39,20 +39,26 @@ class ErrorBoundary extends Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="px-5 py-10 text-center bg-background min-h-screen flex flex-col items-center justify-center">
-          <p className="text-[48px] mb-3">🏠</p>
-          <h2 className="text-[20px] font-bold text-charcoal mb-2">Something went wrong</h2>
-          <p className="text-[13px] text-sage-gray mb-5">Dwellio encountered an unexpected error.</p>
-          <button
-            type="button"
-            onClick={() => {
-              this.setState({ hasError: false });
-              window.location.reload();
-            }}
-            className={`${ui.btnPrimary} px-5 py-2.5`}
-          >
-            Reload Dwellio
-          </button>
+        <div className="px-5 py-10 text-center bg-background min-h-screen min-h-dvh flex flex-col items-center justify-center">
+          <div className="max-w-[380px] rounded-[22px] bg-card border border-border p-7">
+            <div className="w-12 h-12 rounded-[14px] bg-[var(--danger-soft)] text-danger flex items-center justify-center mx-auto mb-3 text-[22px]">
+              !
+            </div>
+            <h2 className="font-display text-[22px] font-bold text-foreground mb-2">Something went wrong</h2>
+            <p className="text-[13.5px] text-muted-foreground mb-5 leading-relaxed">
+              Dwellio hit an unexpected error. Reload to restore your workspace.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                this.setState({ hasError: false });
+                window.location.reload();
+              }}
+              className={`${ui.btnPrimary} w-full`}
+            >
+              Reload Dwellio
+            </button>
+          </div>
         </div>
       );
     }
@@ -126,10 +132,14 @@ export default function App() {
           path="*"
           element={
             <PageTransition>
-              <div className="text-center py-20 px-6">
-                <p className="text-[48px] mb-3">🏠</p>
-                <h1 className="text-[20px] font-bold text-charcoal mb-2">Page not found</h1>
-                <p className="text-[13px] text-sage-gray mb-5">The page you're looking for doesn't exist.</p>
+              <div className="max-w-[440px] mx-auto text-center py-20 px-6">
+                <p className="font-display text-[56px] font-extrabold text-primary leading-none mb-3 tabular-nums">
+                  404
+                </p>
+                <h1 className="font-display text-[22px] font-bold text-foreground mb-2">Page not found</h1>
+                <p className="text-[13.5px] text-muted-foreground mb-6 leading-relaxed">
+                  The page you&apos;re looking for doesn&apos;t exist or moved.
+                </p>
                 <Link to="/" className={ui.btnPrimary}>
                   Go home
                 </Link>
@@ -142,9 +152,11 @@ export default function App() {
   );
 
   return (
-    <ErrorBoundary>
-      {isAuthPage ? routeContent : <AppShell>{routeContent}</AppShell>}
-      <InstallPrompt />
-    </ErrorBoundary>
+    <MotionConfig reducedMotion="user">
+      <ErrorBoundary>
+        {isAuthPage ? routeContent : <AppShell>{routeContent}</AppShell>}
+        <InstallPrompt />
+      </ErrorBoundary>
+    </MotionConfig>
   );
 }
